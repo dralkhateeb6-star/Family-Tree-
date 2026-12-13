@@ -1,0 +1,85 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function spacePath(s) { return /databases/$(database)/documents/spaces/$(s); }
+    function sp(s) { return get(spacePath(s)).data; }
+    function isOwner(s) { return signedIn() && sp(s).owner == me(); }
+    function isEditor(s) { return signedIn() && (sp(s).owner == me() || me() in sp(s).editors); }
+    function isMember(s) {
+      return signedIn() && (isEditor(s) ||
+        exists(/databases/$(database)/documents/spaces/$(s)/members/$(me())));
+    }
+    function isAdmin() {
+      return signedIn() && exists(/databases/$(database)/documents/admins/$(me()));
+    }
+    // حجم الصورة المضغوطة لا يتجاوز تقريباً 150 كيلوبايت
+    function sizeOk() {
+      return request.resource == null
+        || !('photo' in request.resource.data)
+        || request.resource.data.photo.size() < 200000;
+    }
+
+    // المشرفون (أنت). يُضاف المستند يدوياً من لوحة Firebase
+    match /admins/{u} {
+      allow get: if signedIn() && me() == u;
+    }
+
+    // أكواد التفعيل التي تبيعها
+    match /licenses/{L} {
+      allow get: if signedIn();
+      allow list, create, delete: if isAdmin();
+      allow update: if isAdmin() || (
+        signedIn()
+        && resource.data.usedBy == null
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usedBy', 'space', 'usedAt'])
+        && request.resource.data.usedBy == me()
+        && getAfter(spacePath(request.resource.data.space)).data.license == L
+      );
+    }
+
+    // مساحة العائلة: يملكها المشتري
+    match /spaces/{s} {
+      allow get: if isMember(s);
+      allow create: if signedIn()
+        && request.resource.data.owner == me()
+        && request.resource.data.editors.size() == 0
+        && get(/databases/$(database)/documents/licenses/$(request.resource.data.license)).data.usedBy == null
+        && getAfter(/databases/$(database)/documents/licenses/$(request.resource.data.license)).data.usedBy == me()
+        && getAfter(/databases/$(database)/documents/licenses/$(request.resource.data.license)).data.space == s;
+      allow update: if isOwner(s)
+        && request.resource.data.owner == resource.data.owner
+        && request.resource.data.license == resource.data.license
+        && request.resource.data.editors.size() <= 5;
+      allow delete: if isOwner(s);
+
+      // كود الدعوة: يراه المالك فقط
+      match /private/{d} {
+        allow read, update, delete: if isOwner(s);
+        allow create: if signedIn() && getAfter(spacePath(s)).data.owner == me();
+      }
+
+      // الأعضاء (المشاهدون، ومنهم يختار المالك المحررين)
+      match /members/{m} {
+        allow read: if isOwner(s) || (signedIn() && me() == m);
+        allow create: if signedIn() && me() == m
+          && request.resource.data.role == 'viewer'
+          && request.resource.data.code == get(/databases/$(database)/documents/spaces/$(s)/private/invite).data.code;
+        allow delete: if isOwner(s) || (signedIn() && me() == m);
+      }
+
+      // بيانات الشجرة
+      match /{col}/{id} {
+        allow read: if col in ['persons', 'marriages', 'families', 'log'] && isMember(s);
+        allow write: if col in ['persons', 'marriages', 'families', 'log'] && isEditor(s) && sizeOk();
+      }
+    }
+
+    // فهرس «مساحاتي» لكل مستخدم
+    match /users/{u}/spaces/{s} {
+      allow read, write: if signedIn() && me() == u;
+    }
+  }
+}
