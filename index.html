@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>شجرة العائلات</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Lalezar&family=Cairo:wght@400;600;700&family=Noto+Kufi+Arabic:wght@600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f6f7f4,#0e1512);--card:light-dark(#fff,#16211c);--ink:light-dark(#14201a,#e9efe9);--mute:light-dark(#5d6b63,#9db0a5);--line:light-dark(#dfe5df,#26352d);--g:#0f4a35;--g2:light-dark(#e3eee7,#1c3328);--gold:#d9a21b;--f:light-dark(#8a2f52,#e28aac);--f2:light-dark(#f7e6ed,#3a2030)}
 *{box-sizing:border-box;min-width:0}
@@ -79,11 +79,63 @@ code{background:var(--g2);padding:2px 6px;border-radius:6px;overflow-wrap:anywhe
 .mv{display:flex;gap:6px;flex:1 0 100%;justify-content:flex-end;padding:0 0 8px}
 .klist li{flex-wrap:wrap}.mv button{min-height:36px;min-width:36px;padding:0 7px;border-radius:10px;font-size:14px;white-space:nowrap}
 .wife .ft{padding:10px 12px;display:flex;gap:8px;flex-wrap:wrap}
+
+/* ===== ثيم الغابة ===== */
+:root,:root[data-theme]{color-scheme:dark;--bg:#0b2418;--card:#113424;--ink:#f6f2e2;--mute:#a9c7b2;--line:#2b5c41;--g:#1f8a52;--g2:#17432e;--gold:#e3b63b;--f:#f3a2c6;--f2:#4d1833;--leaf:#1f7a4b;--vein:#d8f3a6;--wood:#8b5a2b}
+body{background:#0b2418;font-family:"Cairo","IBM Plex Sans Arabic",system-ui,sans-serif}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle at 6% 70%,#e3b63b 0 2px,transparent 3px),radial-gradient(circle at 95% 85%,#e3b63b 0 2px,transparent 3px),radial-gradient(circle at 20% 92%,#e3b63b 0 1.5px,transparent 2.5px);opacity:.8}
+h1,h2,h3{font-family:"Lalezar","Noto Kufi Arabic",sans-serif;font-weight:400;letter-spacing:0}
+header{position:relative;overflow:hidden;background:linear-gradient(180deg,#145a37,#0e3b26);padding:14px 0 18px}
+header .wrap{position:relative;z-index:1}
+header h1{font-size:28px}
+header button{background:#1f8a52;color:#fff;border-radius:999px;padding:0 18px}
+.hl{position:absolute;pointer-events:none;width:180px;height:90px;border-radius:0 100% 0 100%;background:#1b6e43;opacity:.55}
+.h1l{top:-30px;left:-40px;transform:rotate(-12deg)}.h2l{top:-20px;right:-60px;transform:rotate(18deg);background:#2a8a55}
+.search input{background:#fbf8e8;color:#1b2a20;border-radius:999px;padding:8px 18px}
+#sub{color:#e9e4c8}
+.card{background:var(--card);border:1px solid var(--line);border-radius:22px}
+button{border-radius:999px}
+button.p{background:#2a9a5c}button.ghost{border:1.5px solid #8fe3a8;color:#e9f7ea}button.red{background:#4d1833;color:#f3a2c6;border:1.5px solid #9a3d68}
+button.gold{background:#e3b63b;color:#2a1a04}
+input,select,textarea{background:#0b2418;border-color:#2b5c41;border-radius:14px}
+#dlg{background:#113424;border:1px solid #2b5c41}
+.chip{background:#17432e;border:1.5px solid #3c8a60;padding:6px 16px}.chip.f{background:#4d1833;border-color:#9a3d68}
+.av{width:30px;height:30px}
+/* الغصن */
+.herocard{position:relative;margin:4px -16px 18px;padding:0}
+.wives{background:none;border:0;padding:0}.wives>.row:first-child h3{font-size:24px}
+.hero{position:relative;padding:34px 22px 30px;background:#8b5a2b;background-image:repeating-linear-gradient(176deg,transparent 0 13px,rgba(40,20,5,.35) 13px 15px,transparent 15px 26px),linear-gradient(180deg,#a26a34,#7b4b22);clip-path:polygon(0 18%,30% 10%,60% 14%,100% 4%,100% 88%,70% 96%,35% 90%,0 98%);gap:18px}
+.hero h2{font-size:30px;color:#fff7e0;text-shadow:0 2px 0 rgba(0,0,0,.35)}
+.hero .mute{color:#ffe9c2}
+.hav{width:92px;height:92px;flex:none;border-radius:50%;border:4px solid var(--gold);overflow:hidden;background:radial-gradient(circle,#c98d4e 0 14%,#9a6130 15% 28%,#c98d4e 29% 44%,#8a5424 45% 60%,#b7793a 61% 76%,#7b4b22 77%)}
+.hav img{width:100%;height:100%;object-fit:cover}
+.lf{position:absolute;width:56px;height:26px;border-radius:0 100% 0 100%;background:#2fa866;z-index:1}
+.l1{top:-6px;right:30%;transform:rotate(-25deg)}.l2{top:-4px;left:12%;transform:rotate(20deg);background:#d9b23a}
+.herocard>.gens,.herocard>.facts,.herocard>p,.herocard>.row{margin-inline:16px}
+.gen.root{background:transparent;color:var(--gold);padding:0;font-size:15px}
+/* الورقة */
+.wife{--wc:var(--gold);border:0;border-radius:0;overflow:visible;margin:0 auto 26px;padding:78px 9% 88px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 200' preserveAspectRatio='none'%3E%3Cdefs%3E%3CclipPath id='c'%3E%3Cpath d='M50 2C102 32 102 168 50 198C-2 168 -2 32 50 2Z'/%3E%3C/clipPath%3E%3C/defs%3E%3Cpath d='M50 2C102 32 102 168 50 198C-2 168 -2 32 50 2Z' fill='%231f7a4b' stroke='%238fe3a8' stroke-width='2' vector-effect='non-scaling-stroke'/%3E%3Cg clip-path='url(%23c)' fill='none' stroke='%23d8f3a6' vector-effect='non-scaling-stroke'%3E%3Cpath d='M50 6V194' stroke-width='3' vector-effect='non-scaling-stroke'/%3E%3Cpath stroke-width='1.4' opacity='.7' vector-effect='non-scaling-stroke' d='M50 34Q30 24 4 22M50 34Q70 24 96 22M50 70Q28 58 0 56M50 70Q72 58 100 56M50 106Q28 94 0 94M50 106Q72 94 100 94M50 142Q28 132 0 134M50 142Q72 132 100 134M50 176Q32 168 8 172M50 176Q68 168 92 172'/%3E%3C/g%3E%3C/svg%3E") center/100% 100% no-repeat}
+.wife .hd{background:none;padding:0;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
+.wife .lbl{background:var(--wc);color:#2a1a04;border-radius:999px;padding:4px 18px;font-size:16px;font-weight:700}
+.wife .hd .kn.big{flex-direction:column;justify-content:center;font-family:"Lalezar","Noto Kufi Arabic",sans-serif;font-weight:400;font-size:27px;color:#fff7e0;text-align:center;line-height:1.3}
+.wife .hd .av{width:84px;height:84px;border:4px solid #fff7e0}
+.wife .sub{text-align:center;padding:4px 0 10px;color:#eaf7d8;font-size:15px}
+.klist{padding:0;display:grid;gap:10px}
+.klist li{border:2px solid #8fe3a8;background:#0b2418;border-radius:18px;padding:0 12px}
+.klist li:last-child{border-bottom:2px solid #8fe3a8}
+.klist li.f{background:#4d1833;border-color:#f3a2c6}
+.klist .n{color:var(--gold);font-size:18px}
+.klist .kn{font-size:17px;color:#fff7e0}
+.klist .sx{color:#cfe8d6;font-size:13px}
+.wife .ft{justify-content:center;padding:14px 0 0}
+.bud{background:#58c77f;color:#0b2418;font-weight:700}
+.wife .badge{background:#0b2418;color:#eaf7d8}
+@media (max-width:420px){.wife{padding:70px 7% 80px}.wife .hd .kn.big{font-size:23px}.klist .kn{font-size:16px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
-<header><div class="wrap">
+<header><i class="hl h1l"></i><i class="hl h2l"></i><div class="wrap">
 <h1 id="title">شجرة العائلات</h1>
 <span id="nav" class="row"></span>
 <div class="search" id="searchBox" hidden><input id="q" type="search" placeholder="ابحث عن أي شخص بالاسم…" autocomplete="off"></div>
@@ -223,7 +275,9 @@ function genInfo(id){
   while (q.length && !r) { const nq=[]; for (const [x,d] of q) { if (roots.has(x)) { r={d,fam:roots.get(x)}; break; } const p=P(x); if(!p) continue; for (const a of [p.fa,p.mo]) if (a && !seen.has(a)) { seen.add(a); nq.push([a,d+1]); } } q=nq; }
   genCache.set(id,r); return r;
 }
-function av(id){ const p=P(id); if(!p) return ''; const g=genInfo(id); return `<span class="av ${isF(p)?'f':''}" ${g?`style="box-shadow:0 0 0 3px ${genColor(g.d)}"`:''}>${p.photo&&p.photo.startsWith('data:image/')?`<img alt="" src="${esc(p.photo)}">`:esc((p.name||'?').trim()[0])}</span>`; }
+const hasPh = p => p && p.photo && p.photo.startsWith('data:image/');
+function av(id){ const p=P(id); if(!hasPh(p)) return ''; return `<span class="av ${isF(p)?'f':''}"><img alt="" src="${esc(p.photo)}"></span>`; }
+function heroAv(id){ const p=P(id); return `<span class="hav">${hasPh(p)?`<img alt="" src="${esc(p.photo)}">`:''}</span>`; }
 function chip(id,full){ const p=P(id); if(!p) return ''; const g=genInfo(id); return `<button type="button" class="chip ${isF(p)?'f':''}" data-go="${esc(id)}" title="${g?(g.d?genName(g.d+1)+' · '+esc(g.fam):'الجد الأكبر (الجيل الأول) · '+esc(g.fam)):''}">${av(id)}<span>${esc(full?dispName(id):p.name)}</span>${g&&g.d===0?CROWN:''}</button>`; }
 function removePeople(all,put){
   for(const [mid,m] of Object.entries(S.marriages)) if(all.has(m.h)||all.has(m.w)) put('marriages',mid,null);
@@ -319,7 +373,7 @@ let editMode=false;
 function lineage(p){ const fn=fullName(p); return fn.length>p.name.length ? fn.slice(p.name.length).trim() : ''; }
 function kidList(id,ks,sp,ed){
   if(!ks.length) return '<p class="mute" style="padding:10px 12px;margin:0">لا أبناء مضافون بعد</p>';
-  return `<ol class="klist">${ks.map((k,i)=>{ const c=P(k); return `<li>${ed&&editMode?`<input type="checkbox" class="ksel" value="${esc(k)}" aria-label="تحديد ${esc(c.name)}">`:''}<span class="n">${i+1}</span><button type="button" class="kn" data-go="${esc(k)}">${av(k)}<span>${esc(dispName(k))}</span>${genInfo(k)&&genInfo(k).d===0?CROWN:''}</button><span class="sx">${isF(c)?'بنت':'ابن'}</span>${ed&&editMode?`<span class="mv">${i>0?`<button type="button" title="نقل لأعلى" data-act="mvKid" data-k="${esc(k)}" data-sp="${esc(sp)}" data-d="-1">↑</button>`:''}${i<ks.length-1?`<button type="button" title="نقل لأسفل" data-act="mvKid" data-k="${esc(k)}" data-sp="${esc(sp)}" data-d="1">↓</button>`:''}<button type="button" title="فك ارتباط هذا الابن" data-act="unKid" data-k="${esc(k)}">فك</button><button type="button" class="red" title="حذف هذا الابن" data-act="delKids" data-ids="${esc(k)}">حذف</button></span>`:''}</li>`; }).join('')}</ol>`
+  return `<ol class="klist">${ks.map((k,i)=>{ const c=P(k); return `<li class="${isF(c)?'f':''}">${ed&&editMode?`<input type="checkbox" class="ksel" value="${esc(k)}" aria-label="تحديد ${esc(c.name)}">`:''}<span class="n">${i+1}</span><button type="button" class="kn" data-go="${esc(k)}">${av(k)}<span>${esc(dispName(k))}</span>${genInfo(k)&&genInfo(k).d===0?CROWN:''}</button><span class="sx">${isF(c)?'بنت':'ابن'}</span>${ed&&editMode?`<span class="mv">${i>0?`<button type="button" title="نقل لأعلى" data-act="mvKid" data-k="${esc(k)}" data-sp="${esc(sp)}" data-d="-1">↑</button>`:''}${i<ks.length-1?`<button type="button" title="نقل لأسفل" data-act="mvKid" data-k="${esc(k)}" data-sp="${esc(sp)}" data-d="1">↓</button>`:''}<button type="button" title="فك ارتباط هذا الابن" data-act="unKid" data-k="${esc(k)}">فك</button><button type="button" class="red" title="حذف هذا الابن" data-act="delKids" data-ids="${esc(k)}">حذف</button></span>`:''}</li>`; }).join('')}</ol>`
     + (ed&&editMode&&ks.length>1?`<div class="ft"><button type="button" class="red" data-act="delKids" data-sel="1">حذف المحدَّدين</button><button type="button" class="red" data-act="delKids" data-ids="${esc(ks.join(','))}">حذف كل هؤلاء الأبناء (${ks.length})</button></div>`:'');
 }
 function personView(id){
@@ -333,23 +387,23 @@ function personView(id){
     const lbl=f?`الزوج ${ORDM[i+1]||i+1}`:`الزوجة ${ORDF[i+1]||i+1}`;
     const lin=lineage(sP);
     return `<section class="wife" style="--wc:${col}">
-      <div class="hd"><div class="row between"><span class="lbl">${lbl}</span>${m.st&&m.st!=='on'?`<span class="badge end">${st}</span>`:''}</div>
+      <div class="hd"><span class="lbl">${lbl}</span>${m.st&&m.st!=='on'?`<span class="badge end">${st}</span>`:''}
       <button type="button" class="kn big" data-go="${esc(sp)}">${av(sp)}<span>${esc(dispName(sp))}</span></button>
       ${ed&&editMode?`<div class="row">${i>0?`<button type="button" class="badge" title="نقل لأعلى" data-act="mvMar" data-id="${esc(mid)}" data-d="-1">↑ نقل لأعلى</button>`:''}${i<ms.length-1?`<button type="button" class="badge" title="نقل لأسفل" data-act="mvMar" data-id="${esc(mid)}" data-d="1">↓ نقل لأسفل</button>`:''}<button type="button" class="badge" data-act="mstat" data-id="${esc(mid)}">حالة الزواج: ${st} (تغيير)</button><button type="button" class="badge" data-act="unMar" data-id="${esc(mid)}">فك الربط</button></div>`:''}</div>
-      <div class="sub">أبناؤ${f?'ها منه':'ه منها'} <b>(${ks.length})</b></div>
+      <div class="sub">أبناؤ${f?'ها منه':'ه منها'} ${ks.length}${ks.length?'، على عروق الورقة':''}</div>
       ${kidList(id,ks,sp,ed)}
-      ${ed?`<div class="ft"><button type="button" data-act="addKid" data-sp="${esc(sp)}">+ ابن / بنت من ${esc(sP.name)}</button>${editMode?`<button type="button" class="ghost" data-act="linkKid" data-sp="${esc(sp)}">ربط ابن موجود</button>`:''}</div>`:''}
+      ${ed?`<div class="ft"><button type="button" class="bud" data-act="addKid" data-sp="${esc(sp)}">برعم جديد: ابن أو بنت من ${esc(sP.name)}</button>${editMode?`<button type="button" class="ghost" data-act="linkKid" data-sp="${esc(sp)}">ربط ابن موجود</button>`:''}</div>`:''}
     </section>`;
   }).join('');
   const orphan=allK.filter(k=>!withSp.has(k));
   const par=[['fa','الأب'],['mo','الأم']].map(([k,l])=>p[k]?`<span class="mute">${l}</span>${chip(p[k],true)}`:(ed?`<button type="button" class="ghost" data-act="addPar" data-k="${k}">+ ${l}</button>`:`<span class="mute">${l}: غير مضاف</span>`)).join('');
-  return `<div class="card"><div class="hero">${av(id)}<div><h2>${esc(dispName(id))}</h2><div class="mute">${allK.length} من الأبناء · ${desc(id).size} من الذرية</div></div></div>
+  return `<div class="herocard"><i class="lf l1"></i><i class="lf l2"></i><div class="hero">${heroAv(id)}<div><h2>${esc(dispName(id))}</h2><div class="mute">${allK.length} من الأبناء · ${desc(id).size} من الذرية</div></div></div>
   <div class="gens" style="margin-top:12px">${genLines(id).map(x=>x.d===0?`<span class="gen root">${CROWN}${x.f.ind?'رأس فرع':'الجد الأكبر لعائلة'} ${esc(x.f.name)} <small>· الجيل الأول</small></span>`:`<span class="gen" style="background:${genColor(x.d)}">${genName(x.d+1)} من ${esc(x.f.name)}${x.side?` <small>· ${SIDE[x.side]}</small>`:''}</span>`).join('')}</div>
   ${facts.length?`<div class="facts">${facts.map(([a,b])=>`<div><b>${a}</b>${esc(b)}</div>`).join('')}</div>`:''}
   ${p.notes?`<p style="margin:12px 0 0;white-space:pre-wrap">${esc(p.notes)}</p>`:''}
   ${ed?'<div class="row" style="margin-top:12px"><button type="button" data-act="edit">تعديل البيانات والصورة</button><button type="button" class="red" data-act="del">حذف الشخص</button>'+(p.ind?'<button type="button" class="gold" data-act="toFam">تحويل إلى عائلة</button>':'')+'</div>':''}</div>
   <div class="card sec"><h3>الوالدان</h3><div class="row">${par}</div></div>
-  <div class="card sec"><div class="row between" style="margin-bottom:10px"><h3 style="margin:0">${f?'الأزواج':'الزوجات'} والأبناء</h3>${ed&&(ms.length||allK.length)?`<button type="button" class="${editMode?'p':'ghost'}" data-act="toggleEdit">${editMode?'تم':'ترتيب وتعديل'}</button>`:''}</div>
+  <div class="card sec wives"><div class="row between" style="margin-bottom:10px"><h3 style="margin:0">${f?'الأزواج':'الزوجات'} والأبناء</h3>${ed&&(ms.length||allK.length)?`<button type="button" class="${editMode?'p':'ghost'}" data-act="toggleEdit">${editMode?'تم':'ترتيب وتعديل'}</button>`:''}</div>
   ${marHtml||`<p class="mute" style="margin-top:0">لم ${f?'يُضف زوج':'تُضف زوجة'} بعد.</p>`}
   ${orphan.length?`<section class="wife" style="--wc:var(--mute)"><div class="hd"><span class="lbl">أبناء لم ${f?'يُحدَّد أبوهم':'تُحدَّد أمهم'}</span></div>${kidList(id,orphan,'',ed)}</section>`:''}
   ${ed?`<div class="row"><button class="p" type="button" data-act="addSp">+ إضافة ${f?'زوج':'زوجة'}</button><button class="gold" type="button" data-act="linkSp">ربط ${f?'زوج موجود':'زوجة موجودة'}</button>${ms.length?'':'<button type="button" class="ghost" data-act="addKid" data-sp="">+ ابن / بنت</button>'}</div>`:''}</div>
