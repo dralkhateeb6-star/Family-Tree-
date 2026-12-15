@@ -132,6 +132,18 @@ input,select,textarea{background:#0b2418;border-color:#2b5c41;border-radius:14px
 .bud{background:#58c77f;color:#0b2418;font-weight:700}
 .wife .badge{background:#0b2418;color:#eaf7d8}
 .parents{display:grid;gap:10px}.prow{display:flex;align-items:center;gap:12px}.plbl{flex:none;width:2.6em;color:var(--mute);font-size:15px}.prow .chip{flex:0 1 auto}
+.tbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tbar>button{min-width:44px;font-size:20px;background:#1f8a52;color:#fff}.tbar>button:nth-child(3){font-size:15px}
+.tdl{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute)}.tdl select{width:auto;min-height:40px}
+.tscroll{height:70vh;overflow:auto;border:1.5px solid #2b5c41;border-radius:18px;background:#0a2015;-webkit-overflow-scrolling:touch}
+.tsizer{position:relative}
+.tcanvas{position:absolute;top:0;right:0;transform-origin:top right}
+.tsvg{position:absolute;inset:0}.tsvg path{fill:none;stroke:#a06a36;stroke-width:3;stroke-linecap:round}
+.tcol{position:absolute;top:10px;width:146px;text-align:center;font-size:13px;font-weight:700;color:var(--gold)}
+.tnode{position:absolute;width:146px;height:34px;min-height:0;padding:0 10px;border-radius:999px;background:#0b2418;border:2px solid #8fe3a8;color:#fff7e0;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;justify-content:center;gap:6px}
+.tnode.f{background:#4d1833;border-color:#f3a2c6}
+.tnode.root{background:#e3b63b;border-color:#fff1b8;color:#2a1a04}
+.tnode small{font-size:11px;color:var(--gold)}
 @media (max-width:420px){.wife{padding:70px 7% 80px}.wife .hd .kn.big{font-size:23px}.klist .kn{font-size:16px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
@@ -333,6 +345,7 @@ function render(){
   else if (c==='admin') { v.innerHTML='<p class="mute">جاري تحميل الأكواد…</p>'; adminView().then(h=>{ if(cur.v==='admin') v.innerHTML=h; }); }
   else if (!SP) { cur={v:'spaces'}; v.innerHTML=spacesView(); }
   else if (c==='person' && P(cur.id)) v.innerHTML=personView(cur.id);
+  else if (c==='tree' && P(cur.id)) { v.innerHTML=treeView(cur.id); drawTree(); }
   else if (c==='log') v.innerHTML=logView();
   else if (c==='settings') v.innerHTML=settingsView();
   else if (c==='search') v.innerHTML=searchView(cur.q);
@@ -363,6 +376,7 @@ function homeView(){
   if(!fams.length) return `<div class="card empty"><h2>ابدأ بأكبر جد</h2><p class="mute">أنشئ عائلة واكتب اسم أكبر جد معروف، ثم أضف زوجاته وأبناءه شخصاً بعد شخص. يمكنك إضافة عائلات الأخوال والأصهار في نفس المساحة وربطها.</p>${ed?'<div class="row" style="justify-content:center"><button class="p" type="button" data-act="newFam">إنشاء عائلة</button><button class="ghost" type="button" data-act="newPerson">+ شخص مستقل</button></div>':'<p class="mute">لم يضف المحررون أي عائلة بعد.</p>'}</div>`+indHtml()+tools;
   return `<div class="row between" style="margin-bottom:14px"><h2 style="font-size:22px">العائلات <span class="mute">· عدد الأفراد: ${n}</span></h2>${ed?'<span class="row"><button class="p" type="button" data-act="newFam">عائلة جديدة</button><button class="ghost" type="button" data-act="newPerson">+ شخص مستقل</button></span>':''}</div>`+
   fams.map(([fid,f])=>`<div class="card"><div class="row between fam" data-go="${esc(f.rootId)}" role="button" tabindex="0"><div class="row">${av(f.rootId)}<div><h3>${esc(f.name)}</h3><div class="mute">الجد: ${esc(dispName(f.rootId))} · الذرية: ${desc(f.rootId).size}</div></div></div><span class="mute">فتح ←</span></div>
+  <div class="row" style="margin-top:10px"><button type="button" class="bud" data-act="showTree" data-k="${esc(f.rootId)}">عرض الشجرة كاملة</button></div>
   ${ed?`<div class="row" style="margin-top:10px"><button type="button" class="ghost" data-act="renFam" data-id="${esc(fid)}">تعديل الاسم واللقب</button><button type="button" class="red" data-act="delFam" data-id="${esc(fid)}">حذف العائلة</button></div>`:''}</div>`).join('')+indHtml()+tools;
 }
 function searchView(q){
@@ -409,9 +423,45 @@ function personView(id){
   ${marHtml||`<p class="mute" style="margin-top:0">لم ${f?'يُضف زوج':'تُضف زوجة'} بعد.</p>`}
   ${orphan.length?`<section class="wife" style="--wc:var(--mute)"><div class="hd"><span class="lbl">أبناء لم ${f?'يُحدَّد أبوهم':'تُحدَّد أمهم'}</span></div>${kidList(id,orphan,'',ed)}</section>`:''}
   ${ed?`<div class="row"><button class="p" type="button" data-act="addSp">+ إضافة ${f?'زوج':'زوجة'}</button><button class="gold" type="button" data-act="linkSp">ربط ${f?'زوج موجود':'زوجة موجودة'}</button>${ms.length?'':'<button type="button" class="ghost" data-act="addKid" data-sp="">+ ابن أو بنت</button>'}</div>`:''}</div>
-  ${allK.length?`<div class="card tree"><details><summary>عرض الفرع كاملاً</summary>${treeHtml(id,new Set())}</details></div>`:''}
+  ${allK.length?`<div class="row" style="margin-bottom:12px"><button type="button" class="bud" data-act="showTree" data-k="${esc(id)}">عرض فرع ${esc(p.name)} كشجرة</button></div><div class="card tree"><details><summary>عرض الفرع كاملاً (قائمة)</summary>${treeHtml(id,new Set())}</details></div>`:''}
 `;
 }
+/* ===== الشجرة المرسومة ===== */
+let TZ=1, TDEPTH=0, TL=null;
+const CW=170, RH=44, NW=146, NH=34;
+function layoutTree(root,maxD){
+  const nodes=[], links=[], seen=new Set(); let leaf=0, maxDepth=0;
+  const walk=(id,d)=>{ seen.add(id); maxDepth=Math.max(maxDepth,d);
+    const all=kids(id), cut=maxD&&d>=maxD-1, ks=cut?[]:all.filter(k=>!seen.has(k));
+    const n={id,d,kids:[],more:cut?all.length:0}; nodes.push(n);
+    for(const k of ks){ if(seen.has(k)) continue; const c=walk(k,d+1); n.kids.push(c); links.push([n,c]); }
+    n.y = n.kids.length ? (n.kids[0].y+n.kids[n.kids.length-1].y)/2 : leaf++*RH;
+    return n; };
+  walk(root,0);
+  return {nodes,links,W:(maxDepth+1)*CW+40,H:Math.max(leaf,1)*RH+70,maxDepth};
+}
+function treeView(id){
+  const g0=genInfo(id), base=g0?g0.d:0;
+  TL=layoutTree(id,TDEPTH);
+  const cols=[...Array(TL.maxDepth+1).keys()].map(d=>`<span class="tcol" style="right:${20+d*CW}px">${genName(base+d+1)}</span>`).join('');
+  const nodes=TL.nodes.map(n=>{ const q=P(n.id); return `<button type="button" class="tnode ${isF(q)?'f':''} ${n.d===0?'root':''}" data-go="${esc(n.id)}" style="right:${20+n.d*CW}px;top:${50+n.y}px" title="${esc(dispName(n.id))}">${esc(q.name)}${n.more?`<small dir="ltr">+${n.more}</small>`:''}</button>`; }).join('');
+  return `<div class="row between" style="margin-bottom:10px"><h2 style="font-size:24px">شجرة ${esc(dispName(id))}</h2><span class="mute">عدد الأفراد: ${TL.nodes.length}</span></div>
+  <div class="tbar"><button type="button" data-act="tz" data-z="in" aria-label="تكبير">+</button><button type="button" data-act="tz" data-z="out" aria-label="تصغير">−</button><button type="button" data-act="tz" data-z="fit">ملاءمة الشاشة</button>
+  <label class="tdl">الأجيال المعروضة <select id="tdepth">${[0,2,3,4,5,6].map(v=>`<option value="${v}" ${TDEPTH===v?'selected':''}>${v?v:'الكل'}</option>`).join('')}</select></label></div>
+  <p class="mute" style="margin:6px 0 10px">اسحب للتنقل، واضغط على أي اسم لفتح صفحته. البنات باللون الوردي، والأبناء بالأخضر. الرقم الصغير يعني أبناء مخفيين بسبب تحديد عدد الأجيال.</p>
+  <div class="tscroll" id="tscroll"><div class="tsizer" id="tsizer"><div class="tcanvas" id="tcanvas" style="width:${TL.W}px;height:${TL.H}px"><svg class="tsvg" id="tsvg" width="${TL.W}" height="${TL.H}"></svg>${cols}${nodes}</div></div></div>`;
+}
+function drawTree(){
+  const svg=$('#tsvg'); if(!svg||!TL) return; const W=TL.W;
+  const xr=d=>W-(20+d*CW);
+  svg.innerHTML=TL.links.map(([a,b])=>{ const x1=xr(a.d)-NW, y1=50+a.y+NH/2, x2=xr(b.d), y2=50+b.y+NH/2, mx=(x1+x2)/2;
+    return `<path d="M${x1} ${y1}C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}"/>`; }).join('');
+  const sel=$('#tdepth'); if(sel) sel.onchange=()=>{ TDEPTH=+sel.value; render(); };
+  TZ=fitZ(); applyZ();
+  const sc=$('#tscroll'); if(sc) sc.scrollTop=Math.max(0,(50+TL.nodes[0].y)*TZ-sc.clientHeight/2);
+}
+function fitZ(){ const sc=$('#tscroll'); if(!sc||!TL) return 1; return Math.max(.15,Math.min(1,(sc.clientWidth-8)/TL.W)); }
+function applyZ(){ const c=$('#tcanvas'), z=$('#tsizer'); if(!c||!TL) return; c.style.transform=`scale(${TZ})`; z.style.width=TL.W*TZ+'px'; z.style.height=TL.H*TZ+'px'; }
 function treeHtml(id,seen){ if(seen.has(id)) return ''; seen.add(id); const ks=kids(id); if(!ks.length) return ''; return '<ul>'+ks.map(k=>{const g=genInfo(k); return `<li>${g?`<span class="lv" style="background:${genColor(g.d)}">${g.d+1}</span>`:''}<a data-go="${esc(k)}">${esc(P(k).name)}</a>${treeHtml(k,seen)}</li>`;}).join('')+'</ul>'; }
 function logView(){
   const L=Object.entries(S.log).sort((a,b)=>b[1].t-a[1].t), ed=canEdit();
@@ -553,6 +603,11 @@ const A = {
     const ords=ms.map(([,m])=>mOrd(m)).sort((a,b)=>a-b); for(let n=1;n<ords.length;n++) if(ords[n]<=ords[n-1]) ords[n]=ords[n-1]+1;
     const nw=[...ms]; [nw[i],nw[j]]=[nw[j],nw[i]]; const sp=([,m])=>P(m.h===id?m.w:m.h).name;
     tx(`تغيير ترتيب ${isF(P(id))?'أزواج':'زوجات'} ${P(id).name}: ${sp(ms[i])}`,put=>nw.forEach(([x,m],n)=>{ if(mOrd(m)!==ords[n]) put('marriages',x,{...m,ord:ords[n]}); })); },
+  showTree(_,el){ TDEPTH=0; to({v:'tree',id:el.dataset.k}); },
+  tz(_,el){ const d=el.dataset.z, sc=$('#tscroll'); if(!sc) return; const old=TZ;
+    const cx=(Math.abs(sc.scrollLeft)+sc.clientWidth/2)/old, cy=(sc.scrollTop+sc.clientHeight/2)/old;
+    TZ = d==='fit' ? fitZ() : Math.min(2,Math.max(.15,TZ*(d==='in'?1.25:.8))); applyZ();
+    const L=Math.max(0,cx*TZ-sc.clientWidth/2); sc.scrollLeft = (getComputedStyle(sc).direction==='rtl') ? -L : L; sc.scrollTop=Math.max(0,cy*TZ-sc.clientHeight/2); },
   toggleEdit(){ editMode=!editMode; render(); },
   mvKid(id,el){ const k=el.dataset.k, sp=el.dataset.sp, d=+el.dataset.d;
     const spouses=new Set(mars(id).map(([,m])=>m.h===id?m.w:m.h));
