@@ -149,6 +149,10 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .ordn{width:34px;height:34px;border-radius:50%;background:var(--gold);color:#2a1a04;font-weight:700;display:grid;place-items:center;flex:none}
 .ordbtns{margin-inline-start:auto;display:flex;gap:8px}
 .arw{width:48px;min-width:48px;height:44px;padding:0;background:#1f8a52;color:#fff;font-size:18px}
+.vbtns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.vbtns button{width:100%}
+.vstack{display:grid;gap:8px;margin-top:10px;justify-items:start}.vstack button{min-width:62%}
+.bud.alt{background:#e3b63b;color:#2a1a04}
+.plist .klist li{padding:2px 12px}.plist .kn small{display:block;font-weight:400;font-size:13px;color:var(--mute)}
 @media (max-width:420px){.wife{padding:70px 7% 80px}.wife .hd .kn.big{font-size:23px}.klist .kn{font-size:16px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
@@ -376,6 +380,7 @@ function render(){
   else if (!SP) { cur={v:'spaces'}; v.innerHTML=spacesView(); }
   else if (c==='person' && P(cur.id)) v.innerHTML=personView(cur.id);
   else if (c==='tree' && P(cur.id)) { v.innerHTML=treeView(cur.id); drawTree(); }
+  else if (c==='people' && P(cur.id)) v.innerHTML=peopleView(cur.id);
   else if (c==='log') v.innerHTML=logView();
   else if (c==='trash') { v.innerHTML='<p class="mute">جاري تحميل المحذوفات…</p>'; trashView().then(h=>{ if(cur.v==='trash') v.innerHTML=h; }); }
   else if (c==='settings') v.innerHTML=settingsView();
@@ -421,7 +426,7 @@ function homeView(){
   return `<div class="row between" style="margin-bottom:14px"><h2 style="font-size:22px">العائلات <span class="mute">· عدد الأفراد: ${n}</span></h2>${ed?'<span class="row"><button class="p" type="button" data-act="newFam">عائلة جديدة</button><button class="ghost" type="button" data-act="newPerson">+ شخص مستقل</button></span>':''}</div>`+
   (fams.length>1?`<div class="row" style="margin-bottom:12px"><label class="tdl">ترتيب العائلات <select id="famSort">${[['manual','ترتيبي الخاص'],['count','حسب العدد (الأكبر أولاً)'],['countAsc','حسب العدد (الأصغر أولاً)'],['alpha','أبجدياً']].map(([v,l])=>`<option value="${v}" ${famSort()===v?'selected':''}>${l}</option>`).join('')}</select></label>${ed&&famSort()!=='manual'?'<span class="mute">لترتيبها يدوياً بالأسهم اختر «ترتيبي الخاص»</span>':''}</div>`:'')+
   fams.map(([fid,f],i)=>`<div class="card">${man?`<div class="ordbar"><span class="ordn">${i+1}</span><span class="mute">الترتيب</span><span class="ordbtns"><button type="button" class="arw" aria-label="نقل لأعلى" data-act="mvFam" data-id="${esc(fid)}" data-d="-1" ${i>0?'':'disabled'}>▲</button><button type="button" class="arw" aria-label="نقل لأسفل" data-act="mvFam" data-id="${esc(fid)}" data-d="1" ${i<fams.length-1?'':'disabled'}>▼</button></span></div>`:''}<div class="row between fam" data-go="${esc(f.rootId)}" role="button" tabindex="0"><div class="row">${av(f.rootId)}<div><h3>${esc(f.name)}</h3><div class="mute">الجد: ${esc(dispName(f.rootId))} · الذرية: ${desc(f.rootId).size}</div></div></div><span class="mute">فتح ←</span></div>
-  <div class="row" style="margin-top:10px"><button type="button" class="bud" data-act="showTree" data-k="${esc(f.rootId)}">عرض الشجرة كاملة</button></div>
+  <div class="vstack"><button type="button" class="bud" data-act="showTree" data-k="${esc(f.rootId)}">عرض الشجرة كاملة</button><button type="button" class="bud alt" data-go="${esc(f.rootId)}">عرض العائلة بالأفراد</button></div>
   ${ed?`<div class="row" style="margin-top:10px"><button type="button" class="ghost" data-act="renFam" data-id="${esc(fid)}">تعديل الاسم واللقب</button><button type="button" class="red" data-act="delFam" data-id="${esc(fid)}" ${role()==='owner'?'':'hidden'}>حذف العائلة</button></div>`:''}</div>`).join('')+indHtml()+tools;
 }
 function searchView(q){
@@ -468,7 +473,7 @@ function personView(id){
   ${marHtml||`<p class="mute" style="margin-top:0">لم ${f?'يُضف زوج':'تُضف زوجة'} بعد.</p>`}
   ${orphan.length?`<section class="wife" style="--wc:var(--mute)"><div class="hd"><span class="lbl">أبناء لم ${f?'يُحدَّد أبوهم':'تُحدَّد أمهم'}</span></div>${kidList(id,orphan,'',ed)}</section>`:''}
   ${ed?`<div class="row"><button class="p" type="button" data-act="addSp">+ إضافة ${f?'زوج':'زوجة'}</button><button class="gold" type="button" data-act="linkSp">ربط ${f?'زوج موجود':'زوجة موجودة'}</button>${ms.length?'':'<button type="button" class="ghost" data-act="addKid" data-sp="">+ ابن أو بنت</button>'}</div>`:''}</div>
-  ${allK.length?`<div class="row" style="margin-bottom:12px"><button type="button" class="bud" data-act="showTree" data-k="${esc(id)}">عرض فرع ${esc(p.name)} كشجرة</button></div><div class="card tree"><details><summary>عرض الفرع كاملاً (قائمة)</summary>${treeHtml(id,new Set())}</details></div>`:''}
+  ${allK.length?`<div class="card"><h3 style="font-size:17px;margin-bottom:8px">فرع ${esc(p.name)} وذريته</h3><div class="vbtns" style="margin:0"><button type="button" class="bud" data-act="showTree" data-k="${esc(id)}">عرض كشجرة</button><button type="button" class="bud alt" data-act="showPeople" data-k="${esc(id)}">عرض كأفراد</button></div></div>`:''}
 `;
 }
 /* ===== الشجرة المرسومة ===== */
@@ -507,6 +512,16 @@ function drawTree(){
 }
 function fitZ(){ const sc=$('#tscroll'); if(!sc||!TL) return 1; return Math.max(.15,Math.min(1,(sc.clientWidth-8)/TL.W)); }
 function applyZ(){ const c=$('#tcanvas'), z=$('#tsizer'); if(!c||!TL) return; c.style.transform=`scale(${TZ})`; z.style.width=TL.W*TZ+'px'; z.style.height=TL.H*TZ+'px'; }
+function peopleView(root){
+  const g0=genInfo(root), base=g0?g0.d:0, seen=new Set([root]); let lv=[root]; const levels=[];
+  while(lv.length){ levels.push(lv); const nx=[]; for(const x of lv) for(const k of kids(x)) if(!seen.has(k)&&canSee(k)){ seen.add(k); nx.push(k); } lv=nx; }
+  const row=id=>{ const q=P(id), fa=P(q.fa), mo=P(q.mo);
+    return `<li class="${isF(q)?'f':''}"><button type="button" class="kn" data-go="${esc(id)}"><span>${esc(dispName(id))}${(fa||mo)?`<small>${fa?(isF(q)?'بنت ':'ابن ')+esc(fa.name):''}${fa&&mo?' و':''}${mo?(fa?'':(isF(q)?'بنت ':'ابن '))+esc(mo.name):''}</small>`:''}</span></button><span class="sx">${isF(q)?'بنت':'ابن'}</span></li>`; };
+  return `<div class="row between" style="margin-bottom:6px"><h2 style="font-size:24px">أفراد ${esc(dispName(root))}</h2><span class="mute">عدد الأفراد: ${seen.size}</span></div>
+  <p class="mute" style="margin:0 0 12px">كل الأفراد مرتبون حسب الأجيال. اضغط على أي اسم لفتح صفحته.</p>
+  <div class="row" style="margin-bottom:12px">${levels.map((l,d)=>`<a class="badge" href="#" data-jump="g${d}" style="text-decoration:none;display:inline-flex;align-items:center">${genName(base+d+1)} (${l.length})</a>`).join('')}</div>
+  ${levels.map((l,d)=>`<section class="card plist" id="g${d}"><h3 style="font-size:19px;color:${genColor(base+d)};margin-bottom:8px">${genName(base+d+1)} <span class="mute">· ${l.length}</span></h3><ol class="klist">${l.map(row).join('')}</ol></section>`).join('')}`;
+}
 function treeHtml(id,seen){ if(seen.has(id)) return ''; seen.add(id); const ks=kids(id); if(!ks.length) return ''; return '<ul>'+ks.map(k=>{const g=genInfo(k); return `<li>${g?`<span class="lv" style="background:${genColor(g.d)}">${g.d+1}</span>`:''}<a data-go="${esc(k)}">${esc(P(k).name)}</a>${treeHtml(k,seen)}</li>`;}).join('')+'</ul>'; }
 async function trashView(){
   let L=[]; try{ const qs=await getDocs(query(collection(fdb,'spaces',SP.id,'log'),where('del','==',true))); L=qs.docs.map(d=>[d.id,d.data()]).sort((a,b)=>b[1].t-a[1].t).slice(0,200); }catch(e){ err(e); }
@@ -662,6 +677,7 @@ const A = {
     const ords=ms.map(([,m])=>mOrd(m)).sort((a,b)=>a-b); for(let n=1;n<ords.length;n++) if(ords[n]<=ords[n-1]) ords[n]=ords[n-1]+1;
     const nw=[...ms]; [nw[i],nw[j]]=[nw[j],nw[i]]; const sp=([,m])=>P(m.h===id?m.w:m.h).name;
     tx(`تغيير ترتيب ${isF(P(id))?'أزواج':'زوجات'} ${P(id).name}: ${sp(ms[i])}`,put=>nw.forEach(([x,m],n)=>{ if(mOrd(m)!==ords[n]) put('marriages',x,{...m,ord:ords[n]}); })); },
+  showPeople(_,el){ to({v:'people',id:el.dataset.k}); },
   showTree(_,el){ TDEPTH=0; to({v:'tree',id:el.dataset.k}); },
   tz(_,el){ const d=el.dataset.z, sc=$('#tscroll'); if(!sc) return; const old=TZ;
     const cx=(Math.abs(sc.scrollLeft)+sc.clientWidth/2)/old, cy=(sc.scrollTop+sc.clientHeight/2)/old;
@@ -771,6 +787,7 @@ document.addEventListener('click',e=>{
   const g=e.target.closest('[data-go]'); if(g){ go(g.dataset.go); return; }
   const a=e.target.closest('[data-act]'); if(a&&A[a.dataset.act]) A[a.dataset.act](cur.id,a);
 });
+document.addEventListener('click',e=>{ const j=e.target.closest('[data-jump]'); if(j){ e.preventDefault(); const t=document.getElementById(j.dataset.jump); if(t) t.scrollIntoView({behavior:'smooth',block:'start'}); } });
 document.addEventListener('keydown',e=>{ if(e.key!=='Enter') return; const t=e.target; if(t.dataset&&t.dataset.space) openSpace(t.dataset.space); else if(t.dataset&&t.dataset.go&&t.classList.contains('fam')) go(t.dataset.go); });
 document.addEventListener('change',e=>{ if(e.target.id==='famSort'){ try{ localStorage.setItem('famSort',e.target.value); }catch(_){} render(); } });
 $('#q').oninput=e=>{ const q=e.target.value.trim(); cur=q?{v:'search',q}:{v:'home'}; render(); };
