@@ -456,9 +456,9 @@ function personView(id){
       <div class="hd"><span class="lbl">${lbl}</span>${m.st&&m.st!=='on'?`<span class="badge end">${st}</span>`:''}
       <button type="button" class="kn big" data-go="${esc(sp)}">${av(sp)}<span>${esc(dispName(sp))}</span></button>
       ${ed&&editMode?`<div class="row">${i>0?`<button type="button" class="badge" title="نقل لأعلى" data-act="mvMar" data-id="${esc(mid)}" data-d="-1">↑ نقل لأعلى</button>`:''}${i<ms.length-1?`<button type="button" class="badge" title="نقل لأسفل" data-act="mvMar" data-id="${esc(mid)}" data-d="1">↓ نقل لأسفل</button>`:''}<button type="button" class="badge" data-act="mstat" data-id="${esc(mid)}">حالة الزواج: ${st} (تغيير)</button><button type="button" class="badge" data-act="unMar" data-id="${esc(mid)}">فك الربط</button></div>`:''}</div>
-      <div class="sub">${ks.length?`أبناؤ${f?'ها منه':'ه منها'}: ${ks.length}، على عروق الورقة`:''}</div>
+      
       ${kidList(id,ks,sp,ed)}
-      ${ed?`<div class="ft"><button type="button" class="bud" data-act="addKid" data-sp="${esc(sp)}">برعم جديد: ابن أو بنت من ${esc(sP.name)}</button>${editMode?`<button type="button" class="ghost" data-act="linkKid" data-sp="${esc(sp)}">ربط ابن موجود</button>`:''}</div>`:''}
+      ${ed?`<div class="ft"><button type="button" class="bud" data-act="addKid" data-sp="${esc(sp)}">+ ابن أو بنت من ${esc(sP.name)}</button>${editMode?`<button type="button" class="ghost" data-act="linkKid" data-sp="${esc(sp)}">ربط ابن موجود</button>`:''}</div>`:''}
     </section>`;
   }).join('');
   const orphan=allK.filter(k=>!withSp.has(k));
