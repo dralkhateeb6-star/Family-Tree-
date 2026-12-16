@@ -131,7 +131,7 @@ input,select,textarea{background:#0b2418;border-color:#2b5c41;border-radius:14px
 .wife .ft{justify-content:center;padding:14px 0 0}
 .bud{background:#58c77f;color:#0b2418;font-weight:700}
 .wife .badge{background:#0b2418;color:#eaf7d8}
-.parents{display:grid;gap:10px}.prow{display:flex;align-items:center;gap:12px}.plbl{flex:none;width:2.6em;color:var(--mute);font-size:15px}.prow .chip{flex:0 1 auto}
+.parents{display:grid;gap:10px}.prow{display:flex;align-items:center;gap:12px}.plbl{flex:none;width:2.6em;color:var(--mute);font-size:15px}.prow .chip{flex:0 1 auto}.prow{flex-wrap:wrap}.pact{display:flex;gap:6px}.prow .badge{min-height:36px}
 .tbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .tbar>button{min-width:44px;font-size:20px;background:#1f8a52;color:#fff}.tbar>button:nth-child(3){font-size:15px}
 .tdl{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute)}.tdl select{width:auto;min-height:40px}
@@ -301,6 +301,8 @@ function removePeople(all,put){
 }
 const mOrd = m => m.ord ?? m.t ?? 0;
 function marsSorted(id){ return mars(id).sort((a,b)=>mOrd(a[1])-mOrd(b[1])); }
+function setParentOps(cid,k,pid,put){ const c=P(cid); const n={...c}; if(pid) n[k]=pid; else delete n[k]; put('persons',cid,n);
+  const o=k==='fa'?c.mo:c.fa; if(pid&&o&&!mars(pid).some(([,m])=>m.h===o||m.w===o)) put('marriages',rid(),mk(pid,o)); }
 function mk(a,b){ return isF(P(a)) ? {h:b,w:a,st:'on',t:Date.now()} : {h:a,w:b,st:'on',t:Date.now()}; }
 function parents(id,sp){ const r={}; if(isF(P(id))){ r.mo=id; if(sp) r.fa=sp; } else { r.fa=id; if(sp) r.mo=sp; } return r; }
 
@@ -370,12 +372,20 @@ function indHtml(){
   if(!L.length) return '';
   return `<div class="card"><h3 style="font-size:18px;margin-bottom:4px">أشخاص مستقلون</h3><p class="mute" style="margin:0 0 10px">لهم صلة بالعائلة وليسوا من ذريتها. لكل منهم فرعه الخاص.</p><div class="row">${L.map(([id])=>chip(id,true)+`<span class="mute">${kids(id).length?'الذرية: '+desc(id).size:''}</span>`).join('')}</div></div>`;
 }
+function famSort(){ try{ return localStorage.getItem('famSort')||'manual'; }catch(e){ return 'manual'; } }
+const famKey = n => norm(n).replace(/^(ال|ال )/,'').replace(/^ال/,'').trim();
+const fOrd = f => f.ord ?? f.t ?? 0;
+function famsSorted(){ const L=Object.entries(S.families), m=famSort();
+  if(m==='count'||m==='countAsc'){ const c=new Map(L.map(([fid,f])=>[fid,desc(f.rootId).size+1])); return L.sort((a,b)=>(m==='count'?c.get(b[0])-c.get(a[0]):c.get(a[0])-c.get(b[0]))||fOrd(a[1])-fOrd(b[1])); }
+  if(m==='alpha') return L.sort((a,b)=>famKey(stripAl(a[1].name)).localeCompare(famKey(stripAl(b[1].name)),'ar'));
+  return L.sort((a,b)=>fOrd(a[1])-fOrd(b[1])); }
 function homeView(){
-  const fams=Object.entries(S.families).sort((a,b)=>a[1].t-b[1].t), n=Object.keys(S.persons).length, ed=canEdit();
+  const fams=famsSorted(), n=Object.keys(S.persons).length, ed=canEdit(), man=famSort()==='manual'&&ed&&fams.length>1;
   const tools = `<div class="card row">${ed?`<button type="button" data-act="importJ">استيراد نسخة</button>`:''}<button type="button" class="ghost" data-act="exportJ">تنزيل نسخة احتياطية</button></div>`;
   if(!fams.length) return `<div class="card empty"><h2>ابدأ بأكبر جد</h2><p class="mute">أنشئ عائلة واكتب اسم أكبر جد معروف، ثم أضف زوجاته وأبناءه شخصاً بعد شخص. يمكنك إضافة عائلات الأخوال والأصهار في نفس المساحة وربطها.</p>${ed?'<div class="row" style="justify-content:center"><button class="p" type="button" data-act="newFam">إنشاء عائلة</button><button class="ghost" type="button" data-act="newPerson">+ شخص مستقل</button></div>':'<p class="mute">لم يضف المحررون أي عائلة بعد.</p>'}</div>`+indHtml()+tools;
   return `<div class="row between" style="margin-bottom:14px"><h2 style="font-size:22px">العائلات <span class="mute">· عدد الأفراد: ${n}</span></h2>${ed?'<span class="row"><button class="p" type="button" data-act="newFam">عائلة جديدة</button><button class="ghost" type="button" data-act="newPerson">+ شخص مستقل</button></span>':''}</div>`+
-  fams.map(([fid,f])=>`<div class="card"><div class="row between fam" data-go="${esc(f.rootId)}" role="button" tabindex="0"><div class="row">${av(f.rootId)}<div><h3>${esc(f.name)}</h3><div class="mute">الجد: ${esc(dispName(f.rootId))} · الذرية: ${desc(f.rootId).size}</div></div></div><span class="mute">فتح ←</span></div>
+  (fams.length>1?`<div class="row" style="margin-bottom:12px"><label class="tdl">ترتيب العائلات <select id="famSort">${[['manual','ترتيبي الخاص'],['count','حسب العدد (الأكبر أولاً)'],['countAsc','حسب العدد (الأصغر أولاً)'],['alpha','أبجدياً']].map(([v,l])=>`<option value="${v}" ${famSort()===v?'selected':''}>${l}</option>`).join('')}</select></label></div>`:'')+
+  fams.map(([fid,f],i)=>`<div class="card">${man?`<div class="row" style="justify-content:flex-end;margin-bottom:6px">${i>0?`<button type="button" class="badge" data-act="mvFam" data-id="${esc(fid)}" data-d="-1">↑ لأعلى</button>`:''}${i<fams.length-1?`<button type="button" class="badge" data-act="mvFam" data-id="${esc(fid)}" data-d="1">↓ لأسفل</button>`:''}</div>`:''}<div class="row between fam" data-go="${esc(f.rootId)}" role="button" tabindex="0"><div class="row">${av(f.rootId)}<div><h3>${esc(f.name)}</h3><div class="mute">الجد: ${esc(dispName(f.rootId))} · الذرية: ${desc(f.rootId).size}</div></div></div><span class="mute">فتح ←</span></div>
   <div class="row" style="margin-top:10px"><button type="button" class="bud" data-act="showTree" data-k="${esc(f.rootId)}">عرض الشجرة كاملة</button></div>
   ${ed?`<div class="row" style="margin-top:10px"><button type="button" class="ghost" data-act="renFam" data-id="${esc(fid)}">تعديل الاسم واللقب</button><button type="button" class="red" data-act="delFam" data-id="${esc(fid)}">حذف العائلة</button></div>`:''}</div>`).join('')+indHtml()+tools;
 }
@@ -389,7 +399,7 @@ let editMode=false;
 function lineage(p){ const fn=fullName(p); return fn.length>p.name.length ? fn.slice(p.name.length).trim() : ''; }
 function kidList(id,ks,sp,ed){
   if(!ks.length) return '<p class="mute" style="padding:10px 12px;margin:0">لا أبناء مضافون بعد</p>';
-  return `<ol class="klist">${ks.map((k,i)=>{ const c=P(k); return `<li class="${isF(c)?'f':''}">${ed&&editMode?`<input type="checkbox" class="ksel" value="${esc(k)}" aria-label="تحديد ${esc(c.name)}">`:''}<span class="n">${i+1}</span><button type="button" class="kn" data-go="${esc(k)}">${av(k)}<span>${esc(dispName(k))}</span>${genInfo(k)&&genInfo(k).d===0?CROWN:''}</button><span class="sx">${isF(c)?'بنت':'ابن'}</span>${ed&&editMode?`<span class="mv">${i>0?`<button type="button" title="نقل لأعلى" data-act="mvKid" data-k="${esc(k)}" data-sp="${esc(sp)}" data-d="-1">↑</button>`:''}${i<ks.length-1?`<button type="button" title="نقل لأسفل" data-act="mvKid" data-k="${esc(k)}" data-sp="${esc(sp)}" data-d="1">↓</button>`:''}<button type="button" title="فك ارتباط هذا الابن" data-act="unKid" data-k="${esc(k)}">فك</button><button type="button" class="red" title="حذف هذا الابن" data-act="delKids" data-ids="${esc(k)}">حذف</button></span>`:''}</li>`; }).join('')}</ol>`
+  return `<ol class="klist">${ks.map((k,i)=>{ const c=P(k); return `<li class="${isF(c)?'f':''}">${ed&&editMode?`<input type="checkbox" class="ksel" value="${esc(k)}" aria-label="تحديد ${esc(c.name)}">`:''}<span class="n">${i+1}</span><button type="button" class="kn" data-go="${esc(k)}">${av(k)}<span>${esc(dispName(k))}</span>${genInfo(k)&&genInfo(k).d===0?CROWN:''}</button><span class="sx">${isF(c)?'بنت':'ابن'}</span>${ed&&editMode?`<span class="mv">${i>0?`<button type="button" title="نقل لأعلى" data-act="mvKid" data-k="${esc(k)}" data-sp="${esc(sp)}" data-d="-1">↑</button>`:''}${i<ks.length-1?`<button type="button" title="نقل لأسفل" data-act="mvKid" data-k="${esc(k)}" data-sp="${esc(sp)}" data-d="1">↓</button>`:''}<button type="button" title="فك ارتباط هذا الابن" data-act="unKid" data-k="${esc(k)}">فك</button><button type="button" title="تغيير ${isF(P(id))?'الأب':'الأم'}" data-act="chgPar" data-c="${esc(k)}" data-k="${isF(P(id))?'fa':'mo'}">تغيير ${isF(P(id))?'الأب':'الأم'}</button><button type="button" class="red" title="حذف هذا الابن" data-act="delKids" data-ids="${esc(k)}">حذف</button></span>`:''}</li>`; }).join('')}</ol>`
     + (ed&&editMode&&ks.length>1?`<div class="ft"><button type="button" class="red" data-act="delKids" data-sel="1">حذف المحدَّدين</button><button type="button" class="red" data-act="delKids" data-ids="${esc(ks.join(','))}">حذف كل هؤلاء الأبناء (${ks.length})</button></div>`:'');
 }
 function personView(id){
@@ -412,7 +422,7 @@ function personView(id){
     </section>`;
   }).join('');
   const orphan=allK.filter(k=>!withSp.has(k));
-  const par=[['fa','الأب'],['mo','الأم']].map(([k,l])=>`<div class="prow"><span class="plbl">${l}</span>${p[k]?chip(p[k],true):(ed?`<button type="button" class="ghost" data-act="addPar" data-k="${k}">+ إضافة ${l}</button>`:`<span class="mute">غير مضاف</span>`)}</div>`).join('');
+  const par=[['fa','الأب'],['mo','الأم']].map(([k,l])=>`<div class="prow"><span class="plbl">${l}</span>${p[k]?chip(p[k],true)+(ed?`<span class="pact"><button type="button" class="badge" data-act="chgPar" data-c="${esc(id)}" data-k="${k}">تغيير</button><button type="button" class="badge" data-act="unPar" data-c="${esc(id)}" data-k="${k}">فك</button></span>`:''):(ed?`<button type="button" class="ghost" data-act="addPar" data-k="${k}">+ إضافة ${l}</button><button type="button" class="badge" data-act="chgPar" data-c="${esc(id)}" data-k="${k}">ربط موجود</button>`:`<span class="mute">غير مضاف</span>`)}</div>`).join('');
   return `<div class="herocard"><i class="lf l1"></i><i class="lf l2"></i><div class="hero">${heroAv(id)}<div><h2>${esc(dispName(id))}</h2><div class="mute">الأبناء: ${allK.length} · الذرية: ${desc(id).size}</div></div></div>
   <div class="gens" style="margin-top:12px">${genLines(id).map(x=>x.d===0?`<span class="gen root">${CROWN}${x.f.ind?'رأس فرع':'الجد الأكبر لعائلة'} ${esc(x.f.name)} <small>· الجيل الأول</small></span>`:`<span class="gen" style="background:${genColor(x.d)}">${genName(x.d+1)} من ${esc(x.f.name)}${x.side?` <small>· ${SIDE[x.side]}</small>`:''}</span>`).join('')}</div>
   ${facts.length?`<div class="facts">${facts.map(([a,b])=>`<div><b>${a}</b>${esc(b)}</div>`).join('')}</div>`:''}
@@ -608,6 +618,30 @@ const A = {
     const cx=(Math.abs(sc.scrollLeft)+sc.clientWidth/2)/old, cy=(sc.scrollTop+sc.clientHeight/2)/old;
     TZ = d==='fit' ? fitZ() : Math.min(2,Math.max(.15,TZ*(d==='in'?1.25:.8))); applyZ();
     const L=Math.max(0,cx*TZ-sc.clientWidth/2); sc.scrollLeft = (getComputedStyle(sc).direction==='rtl') ? -L : L; sc.scrollTop=Math.max(0,cy*TZ-sc.clientHeight/2); },
+  mvFam(_,el){ const L=famsSorted(), i=L.findIndex(([x])=>x===el.dataset.id), j=i+(+el.dataset.d); if(i<0||j<0||j>=L.length) return;
+    const ords=L.map(([,f])=>fOrd(f)).sort((a,b)=>a-b); for(let n=1;n<ords.length;n++) if(ords[n]<=ords[n-1]) ords[n]=ords[n-1]+1;
+    const nw=[...L]; [nw[i],nw[j]]=[nw[j],nw[i]];
+    tx(`تغيير ترتيب عائلة ${L[i][1].name}`,put=>nw.forEach(([x,f],n)=>{ if(fOrd(f)!==ords[n]) put('families',x,{...f,ord:ords[n]}); })); },
+  unPar(_,el){ const cid=el.dataset.c,k=el.dataset.k,c=P(cid),l=k==='fa'?'الأب':'الأم';
+    confirmBox(`فك ارتباط ${c.name} ب${l}؟`,`يبقى ${esc(c.name)} و${esc(P(c[k]).name)} في الشجرة، لكن بدون صلة بنوّة بينهما.`,'فك الارتباط',()=>tx(`فك ارتباط ${c.name} ب${l} ${P(c[k]).name}`,put=>setParentOps(cid,k,null,put))); },
+  chgPar(_,el){ const cid=el.dataset.c,k=el.dataset.k,c=P(cid),l=k==='fa'?'الأب':'الأم',g=k==='fa'?'m':'f';
+    const ex=new Set([cid,...desc(cid)]); if(c[k]) ex.add(c[k]);
+    const other=k==='fa'?c.mo:c.fa;
+    const quick=other?mars(other).map(([,m])=>m.h===other?m.w:m.h).filter(x=>P(x)&&!ex.has(x)&&P(x).g===g):[];
+    const pick=pid=>{ if(ex.has(pid)) return 'لا يمكن اختيار هذا الشخص.'; dlg.close(); tx(`تغيير ${l} لـ ${c.name} إلى ${P(pid).name}`,put=>setParentOps(cid,k,pid,put)); return null; };
+    open(`<h3>${c[k]?'تغيير':'ربط'} ${l} لـ ${esc(c.name)}</h3>
+      ${c[k]?`<p class="mute" style="margin:0">${l} الحالي: <b>${esc(dispName(c[k]))}</b></p>`:''}
+      ${quick.length?`<div><div class="mute" style="margin-bottom:6px">${k==='mo'?'زوجات الأب':'أزواج الأم'}:</div><div class="cands">${quick.map(candRow).join('')}</div></div>`:''}
+      <label>ابحث عن ${l} بالاسم<input id="ls" type="search" placeholder="اكتب جزءاً من الاسم…" autocomplete="off"></label><div class="cands" id="lc"></div>
+      <div class="row">${c[k]?`<button type="button" class="red" id="unlinkP">فك الارتباط ب${l}</button>`:''}${cancel}</div>`,()=>{
+      const bind=root=>root.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>{ const r=pick(b.dataset.pick); if(r) showErr(r); });
+      bind(df);
+      const draw=()=>{ const q=norm($('#ls').value); if(!q){ $('#lc').innerHTML=''; return; }
+        const res=Object.keys(S.persons).filter(x=>P(x).g===g&&!ex.has(x)&&norm(dispName(x)).includes(q)).slice(0,30);
+        $('#lc').innerHTML=res.length?res.map(candRow).join(''):'<p class="mute">لا نتائج.</p>'; bind($('#lc')); };
+      $('#ls').oninput=draw;
+      const u=$('#unlinkP'); if(u) u.onclick=()=>{ dlg.close(); tx(`فك ارتباط ${c.name} ب${l} ${P(c[k]).name}`,put=>setParentOps(cid,k,null,put)); };
+    }); },
   toggleEdit(){ editMode=!editMode; render(); },
   mvKid(id,el){ const k=el.dataset.k, sp=el.dataset.sp, d=+el.dataset.d;
     const spouses=new Set(mars(id).map(([,m])=>m.h===id?m.w:m.h));
@@ -674,6 +708,7 @@ document.addEventListener('click',e=>{
   const a=e.target.closest('[data-act]'); if(a&&A[a.dataset.act]) A[a.dataset.act](cur.id,a);
 });
 document.addEventListener('keydown',e=>{ if(e.key!=='Enter') return; const t=e.target; if(t.dataset&&t.dataset.space) openSpace(t.dataset.space); else if(t.dataset&&t.dataset.go&&t.classList.contains('fam')) go(t.dataset.go); });
+document.addEventListener('change',e=>{ if(e.target.id==='famSort'){ try{ localStorage.setItem('famSort',e.target.value); }catch(_){} render(); } });
 $('#q').oninput=e=>{ const q=e.target.value.trim(); cur=q?{v:'search',q}:{v:'home'}; render(); };
 render();
 </script>
