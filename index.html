@@ -166,7 +166,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 <script type="module">
 import { firebaseConfig, APP_NAME, MAX_EDITORS, BUY_URL } from './config.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
-import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile, signOut } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
+import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile, signOut, signInAnonymously } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import { getFirestore, doc, collection, getDoc, getDocs, setDoc, deleteDoc, updateDoc, onSnapshot, writeBatch, query, where, orderBy, limit, arrayUnion, arrayRemove } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 
 const app = initializeApp(firebaseConfig);
@@ -180,7 +180,7 @@ const rid = (n=20) => { const a='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwx
 const C = ['persons','marriages','families','log'];
 document.title = APP_NAME; $('#title').textContent = APP_NAME;
 
-let hist = [], genCache = new Map();
+let hist = [], genCache = new Map(), pendingName='', ALLOWED=null, VIS=null, invites=[];
 let U = null, isAdminUser = false, mySpaces = [], SP = null, S = {persons:{},marriages:{},families:{},log:{}}, members = [], invite = null, unsubs = [], cur = {v:'loading'};
 
 const role = () => !SP||!U ? null : SP.owner===U.uid ? 'owner' : ((SP.editors||[]).includes(U.uid) || SP.openEdit===true) ? 'editor' : 'viewer';
@@ -188,7 +188,7 @@ const maxEd = () => isAdminUser ? Infinity : MAX_EDITORS;
 const canEdit = () => role()==='owner' || role()==='editor';
 const roleName = r => ({owner:'المالك',editor:'محرر',viewer:'مشاهد'})[r]||'';
 function flash(t){ $('#sub').textContent=t; clearTimeout(flash.t); flash.t=setTimeout(subText,5000); }
-function subText(){ $('#sub').textContent = !U ? '' : SP ? `${SP.name} · أنت ${roleName(role())}` : (U.displayName||U.email||''); }
+function subText(){ $('#sub').textContent = !U ? '' : SP ? `${SP.name} · أنت ${roleName(role())}${ALLOWED?' · عرض عائلات محددة':''}` : (U.displayName||U.email||''); }
 const err = e => { console.error(e); flash(e && e.code==='permission-denied' ? 'ليست لديك صلاحية لهذا الإجراء' : 'حدث خطأ، حاول مرة أخرى'); };
 
 /* ---------- auth ---------- */
@@ -198,24 +198,28 @@ onAuthStateChanged(auth, async u => {
   try { isAdminUser = (await getDoc(doc(fdb,'admins',u.uid))).exists(); } catch(e) { isAdminUser = false; }
   await loadMySpaces();
   const p = new URLSearchParams(location.search);
-  if (p.get('join') && p.get('code')) { await joinSpace(p.get('join'), p.get('code')); history.replaceState(null,'',location.pathname); return; }
+  if (p.get('join') && p.get('code')) { await joinSpace(p.get('join'), p.get('code'), p.get('f')); history.replaceState(null,'',location.pathname); return; }
   if (mySpaces.length===1) openSpace(mySpaces[0].id); else { cur={v:'spaces'}; render(); }
 });
 async function loadMySpaces(){ try { const qs=await getDocs(collection(fdb,'users',U.uid,'spaces')); mySpaces=qs.docs.map(d=>({id:d.id,...d.data()})); } catch(e){ mySpaces=[]; err(e); } }
 
 /* ---------- spaces ---------- */
-function leaveSpace(){ unsubs.forEach(f=>f()); unsubs=[]; SP=null; S={persons:{},marriages:{},families:{},log:{}}; members=[]; invite=null; }
+function leaveSpace(){ unsubs.forEach(f=>f()); unsubs=[]; SP=null; S={persons:{},marriages:{},families:{},log:{}}; members=[]; invite=null; ALLOWED=null; invites=[]; }
 async function openSpace(id){
   leaveSpace(); hist=[]; cur={v:'home'}; flash('جاري فتح الشجرة…');
   try { const s=await getDoc(doc(fdb,'spaces',id)); if(!s.exists()) throw {code:'not-found'}; SP={id,...s.data()}; }
   catch(e){ flash('لم تعد عضواً في هذه المساحة أو حُذفت'); try{ await deleteDoc(doc(fdb,'users',U.uid,'spaces',id)); }catch(_){} await loadMySpaces(); cur={v:'spaces'}; render(); return; }
+  ALLOWED=null;
+  if (SP.owner!==U.uid) { try { const md=await getDoc(doc(fdb,'spaces',id,'members',U.uid)); const fa=md.exists()&&md.data().fams; if(Array.isArray(fa)&&fa.length) ALLOWED=new Set(fa); } catch(_){} }
   subText();
+  if (SP.owner!==U.uid) unsubs.push(onSnapshot(doc(fdb,'spaces',id,'members',U.uid), d=>{ const fa=d.exists()&&d.data().fams; ALLOWED=(Array.isArray(fa)&&fa.length)?new Set(fa):null; render(); }, ()=>{}));
   unsubs.push(onSnapshot(doc(fdb,'spaces',id), s=>{ if(!s.exists()){ leaveSpace(); cur={v:'spaces'}; loadMySpaces().then(render); return; } SP={id,...s.data()}; subText(); render(); }, err));
   for (const c of ['persons','marriages','families']) unsubs.push(onSnapshot(collection(fdb,'spaces',id,c), qs=>{ const o={}; qs.forEach(d=>o[d.id]=d.data()); S[c]=o; if(!$('#dlg').open) render(); }, err));
   unsubs.push(onSnapshot(query(collection(fdb,'spaces',id,'log'),orderBy('t','desc'),limit(150)), qs=>{ const o={}; qs.forEach(d=>o[d.id]=d.data()); S.log=o; if(cur.v==='log') render(); }, err));
   if (SP.owner===U.uid) {
     unsubs.push(onSnapshot(collection(fdb,'spaces',id,'members'), qs=>{ members=qs.docs.map(d=>({id:d.id,...d.data()})); if(cur.v==='settings') render(); }, err));
     unsubs.push(onSnapshot(doc(fdb,'spaces',id,'private','invite'), s=>{ invite=s.exists()?s.data().code:null; if(cur.v==='settings') render(); }, err));
+    unsubs.push(onSnapshot(collection(fdb,'spaces',id,'invites'), qs=>{ invites=qs.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.t||0)-(b.t||0)); if(cur.v==='settings') render(); }, ()=>{}));
   }
   render();
 }
@@ -227,12 +231,12 @@ async function createSpace(name, license){
   b.set(doc(fdb,'users',U.uid,'spaces',sid), {name, role:'owner', t:Date.now()});
   await b.commit(); await loadMySpaces(); openSpace(sid);
 }
-async function joinSpace(sid, code){
+async function joinSpace(sid, code, f){
   try {
     const mine = mySpaces.find(s=>s.id===sid);
     if (!mine) {
       let isOwn=false; try{ const s=await getDoc(doc(fdb,'spaces',sid)); isOwn=s.exists(); }catch(_){}
-      if (!isOwn) await setDoc(doc(fdb,'spaces',sid,'members',U.uid), {role:'viewer', code, name:U.displayName||'', email:U.email||'', t:Date.now()});
+      if (!isOwn) await setDoc(doc(fdb,'spaces',sid,'members',U.uid), {role:'viewer', code, name:U.displayName||pendingName||'', email:U.email||'', t:Date.now(), ...(f?{fams:f.split(',').filter(Boolean)}:{})});
       const s = await getDoc(doc(fdb,'spaces',sid));
       await setDoc(doc(fdb,'users',U.uid,'spaces',sid), {name:s.data().name, role:'member', t:Date.now()});
       await loadMySpaces();
@@ -252,6 +256,11 @@ const mars = id => Object.entries(S.marriages).filter(([,m])=>m.h===id||m.w===id
 function ancestors(id,acc=new Set()){ const p=P(id); if(!p) return acc; for(const a of [p.fa,p.mo]) if(a&&!acc.has(a)){acc.add(a);ancestors(a,acc);} return acc; }
 function desc(id,acc=new Set()){ for(const k of kids(id)) if(!acc.has(k)){acc.add(k);desc(k,acc);} return acc; }
 const blood = id => new Set([id,...ancestors(id),...desc(id)]);
+function visSet(){ if(!ALLOWED) return null; if(VIS) return VIS; const v=new Set();
+  for(const fid of ALLOWED){ const f=S.families[fid]; if(!f||!P(f.rootId)) continue; v.add(f.rootId); desc(f.rootId,v); }
+  for(const x of [...v]) for(const [,m] of mars(x)){ v.add(m.h); v.add(m.w); }
+  return VIS=v; }
+const canSee = id => { const v=visSet(); return !v || v.has(id); };
 const GC = ['#1f7a4d','#2b6cb0','#8a3fb0','#c05621','#b83280','#2c7a7b','#6b46c1','#9c4221','#276749','#2a4365'];
 const ORD = ['','الأول','الثاني','الثالث','الرابع','الخامس','السادس','السابع','الثامن','التاسع','العاشر','الحادي عشر','الثاني عشر'];
 const genName = d => ORD[d] ? 'الجيل '+ORD[d] : 'الجيل '+d;
@@ -280,7 +289,7 @@ function genLines(id){
     if(rf.has(p[a])) add(rf.get(p[a]),1,a);
     for(const b of ['fa','mo']){ if(!pa[b]) continue; for(const [fid,d] of allFams(pa[b])) add(fid,d+2,a+'.'+b); } }
   const out=[];
-  for(const [fid,m] of byFam){ const f=rootF(fid); if(!f) continue;
+  for(const [fid,m] of byFam){ if(ALLOWED&&!ALLOWED.has(fid)) continue; const f=rootF(fid); if(!f) continue;
     const L=[...m.entries()].sort((x,y)=>x[1]-y[1]);
     // إذا كان نفس الجيل من جهتين مختلفتين يكفي ذكر الأقرب، ونُبقي الجهات المختلفة إن اختلف الجيل
     for(const [side,d] of L) out.push({fid,f,d,side});
@@ -297,7 +306,7 @@ function genInfo(id){
 const hasPh = p => p && p.photo && p.photo.startsWith('data:image/');
 function av(id){ const p=P(id); if(!hasPh(p)) return ''; return `<span class="av ${isF(p)?'f':''}"><img alt="" src="${esc(p.photo)}"></span>`; }
 function heroAv(id){ const p=P(id); return `<span class="hav">${hasPh(p)?`<img alt="" src="${esc(p.photo)}">`:''}</span>`; }
-function chip(id,full){ const p=P(id); if(!p) return ''; const g=genInfo(id); return `<button type="button" class="chip ${isF(p)?'f':''}" data-go="${esc(id)}" title="${g?(g.d?genName(g.d+1)+' · '+esc(g.fam):'الجد الأكبر (الجيل الأول) · '+esc(g.fam)):''}">${av(id)}<span>${esc(full?dispName(id):p.name)}</span>${g&&g.d===0?CROWN:''}</button>`; }
+function chip(id,full){ const p=P(id); if(!p) return ''; if(!canSee(id)) return `<span class="chip ${isF(p)?'f':''}" style="cursor:default">${esc(full?dispName(id):p.name)}</span>`; const g=genInfo(id); return `<button type="button" class="chip ${isF(p)?'f':''}" data-go="${esc(id)}" title="${g?(g.d?genName(g.d+1)+' · '+esc(g.fam):'الجد الأكبر (الجيل الأول) · '+esc(g.fam)):''}">${av(id)}<span>${esc(full?dispName(id):p.name)}</span>${g&&g.d===0?CROWN:''}</button>`; }
 function removePeople(all,put){
   for(const [mid,m] of Object.entries(S.marriages)) if(all.has(m.h)||all.has(m.w)) put('marriages',mid,null);
   for(const [pid,p] of Object.entries(S.persons)) if(!all.has(pid)&&(all.has(p.fa)||all.has(p.mo))){ const n={...p}; if(all.has(n.fa)) delete n.fa; if(all.has(n.mo)) delete n.mo; put('persons',pid,n); }
@@ -353,7 +362,7 @@ function nav(){
   $('#searchBox').hidden = !SP;
 }
 function render(){
-  genCache.clear(); nav();
+  genCache.clear(); VIS=null; nav();
   const v=$('#view'), c=cur.v;
   if (c==='loading') v.innerHTML='<p class="mute">جاري التحميل…</p>';
   else if (c==='login') v.innerHTML=loginView();
@@ -370,6 +379,11 @@ function render(){
   else { cur={v:'home'}; v.innerHTML=homeView(); }
 }
 function loginView(){
+  const inv=new URLSearchParams(location.search).get('join');
+  if(inv) return `<div class="card empty"><h2>دعوة إلى شجرة العائلة</h2><p class="mute">دعاك أحد أقاربك لمشاهدة شجرة العائلة والمشاركة فيها.</p>
+  <div style="display:grid;gap:10px;max-width:360px;margin:0 auto"><button class="p" type="button" data-act="anon">الدخول باسمي فقط (بدون حساب)</button>
+  <button type="button" class="ghost" data-act="google">الدخول بحساب Google</button><button type="button" class="ghost" data-act="emailLogin">الدخول بالبريد الإلكتروني</button></div>
+  <p class="mute" style="margin-top:14px">الدخول باسمك فقط أسهل، لكنه يعمل على هذا الجهاز والمتصفح فقط. إن غيّرت جهازك افتح رابط الدعوة من جديد.</p></div>`;
   return `<div class="card empty"><h2>${esc(APP_NAME)}</h2><p class="mute">ابنِ شجرة عائلتك شخصاً بعد شخص، وشاركها مع أقاربك.</p>
   <div class="row" style="justify-content:center"><button class="p" type="button" data-act="google">الدخول بحساب Google</button><button type="button" class="ghost" data-act="emailLogin">الدخول بالبريد الإلكتروني</button></div></div>`;
 }
@@ -380,10 +394,12 @@ function spacesView(){
 }
 function accountView(){
   return `<div class="card"><h2 style="font-size:20px">حسابي</h2><p>${esc(U.displayName||'')} <span class="mute">${esc(U.email||'')}</span></p>
+  ${U.isAnonymous?'<p class="msg">دخلت باسمك فقط بدون حساب. هذا الدخول محفوظ على هذا الجهاز والمتصفح. إن سجّلت الخروج أو غيّرت جهازك، افتح رابط الدعوة من جديد.</p>':''}
   <p class="mute">معرّف حسابك (تحتاجه لتجعل نفسك مشرفاً من لوحة Firebase):</p><p><code>${esc(U.uid)}</code></p>
   <div class="row"><button type="button" data-act="copyUid">نسخ المعرّف</button><button type="button" class="red" data-act="logout">تسجيل الخروج</button></div></div>`;
 }
 function indHtml(){
+  if(ALLOWED) return '';
   const L=Object.entries(S.persons).filter(([,p])=>p.ind).sort((a,b)=>(a[1].t||0)-(b[1].t||0));
   if(!L.length) return '';
   return `<div class="card"><h3 style="font-size:18px;margin-bottom:4px">أشخاص مستقلون</h3><p class="mute" style="margin:0 0 10px">لهم صلة بالعائلة وليسوا من ذريتها. لكل منهم فرعه الخاص.</p><div class="row">${L.map(([id])=>chip(id,true)+`<span class="mute">${kids(id).length?'الذرية: '+desc(id).size:''}</span>`).join('')}</div></div>`;
@@ -396,7 +412,7 @@ function famsSorted(){ const L=Object.entries(S.families), m=famSort();
   if(m==='alpha') return L.sort((a,b)=>famKey(stripAl(a[1].name)).localeCompare(famKey(stripAl(b[1].name)),'ar'));
   return L.sort((a,b)=>fOrd(a[1])-fOrd(b[1])); }
 function homeView(){
-  const fams=famsSorted(), n=Object.keys(S.persons).length, ed=canEdit(), man=famSort()==='manual'&&ed&&fams.length>1;
+  const fams=famsSorted().filter(([fid])=>!ALLOWED||ALLOWED.has(fid)), n=ALLOWED?visSet().size:Object.keys(S.persons).length, ed=canEdit(), man=famSort()==='manual'&&ed&&fams.length>1;
   const tools = `<div class="card row">${ed?`<button type="button" data-act="importJ">استيراد نسخة</button>`:''}<button type="button" class="ghost" data-act="exportJ">تنزيل نسخة احتياطية</button></div>`;
   if(!fams.length) return `<div class="card empty"><h2>ابدأ بأكبر جد</h2><p class="mute">أنشئ عائلة واكتب اسم أكبر جد معروف، ثم أضف زوجاته وأبناءه شخصاً بعد شخص. يمكنك إضافة عائلات الأخوال والأصهار في نفس المساحة وربطها.</p>${ed?'<div class="row" style="justify-content:center"><button class="p" type="button" data-act="newFam">إنشاء عائلة</button><button class="ghost" type="button" data-act="newPerson">+ شخص مستقل</button></div>':'<p class="mute">لم يضف المحررون أي عائلة بعد.</p>'}</div>`+indHtml()+tools;
   return `<div class="row between" style="margin-bottom:14px"><h2 style="font-size:22px">العائلات <span class="mute">· عدد الأفراد: ${n}</span></h2>${ed?'<span class="row"><button class="p" type="button" data-act="newFam">عائلة جديدة</button><button class="ghost" type="button" data-act="newPerson">+ شخص مستقل</button></span>':''}</div>`+
@@ -406,7 +422,7 @@ function homeView(){
   ${ed?`<div class="row" style="margin-top:10px"><button type="button" class="ghost" data-act="renFam" data-id="${esc(fid)}">تعديل الاسم واللقب</button><button type="button" class="red" data-act="delFam" data-id="${esc(fid)}" ${role()==='owner'?'':'hidden'}>حذف العائلة</button></div>`:''}</div>`).join('')+indHtml()+tools;
 }
 function searchView(q){
-  const nq=norm(q), res=Object.keys(S.persons).filter(id=>norm(dispName(id)).includes(nq)).slice(0,60);
+  const nq=norm(q), res=Object.keys(S.persons).filter(id=>canSee(id)&&norm(dispName(id)).includes(nq)).slice(0,60);
   return `<h2 style="font-size:20px;margin-bottom:12px">نتائج «${esc(q)}»</h2>`+(res.length?`<div class="card row">${res.map(id=>`<button type="button" class="chip ${isF(P(id))?'f':''}" data-go="${esc(id)}">${av(id)}<span>${esc(dispName(id))}</span></button>`).join('')}</div>`:'<p class="mute">لا يوجد شخص بهذا الاسم.</p>');
 }
 const WC=['#d9a21b','#2b9a9a','#9a6ad0','#d0702b','#3b82c4','#c0508a'];
@@ -506,8 +522,11 @@ function settingsView(){
   <label style="display:flex;align-items:center;gap:10px;font-weight:600;min-height:44px"><input type="checkbox" data-act="openEdit" ${SP.openEdit?'checked':''} style="width:24px;height:24px;min-height:0"> كل الأعضاء محررون</label></div>`:''}
   <div class="card"><h3 style="font-size:17px">رابط الدعوة</h3><p class="mute">أرسله لأقاربك. من يفتحه ويسجّل دخوله يصبح ${SP.openEdit?'<b>محرراً</b> مباشرة':'<b>مشاهداً</b>، ثم تختار أنت المحررين من القائمة بالأسفل'}.</p>
   ${link?`<p><code>${esc(link)}</code></p><div class="row"><button type="button" class="p" data-act="copyLink" data-l="${esc(link)}">نسخ الرابط</button><button type="button" class="ghost" data-act="newCode">إلغاء الرابط القديم وإنشاء جديد</button></div>`:'<p class="mute">جاري التحميل…</p>'}</div>
+  <div class="card"><h3 style="font-size:17px">روابط دعوة لعائلات محددة</h3><p class="mute">من ينضم بأحد هذه الروابط يرى <b>العائلات المحددة فقط</b> ومن يرتبط بها، وتختفي عنه بقية العائلات.</p>
+  ${invites.length?`<ul class="list">${invites.map(iv=>{ const l=`${location.origin}${location.pathname}?join=${encodeURIComponent(SP.id)}&code=${encodeURIComponent(iv.id)}&f=${encodeURIComponent((iv.fams||[]).join(','))}`; return `<li><div><div><b>${esc(iv.name||'رابط')}</b></div><div class="mute">${esc((iv.fams||[]).map(x=>(S.families[x]||{}).name||'عائلة محذوفة').join('، '))}</div></div><div class="row"><button type="button" class="p" data-act="copyLink" data-l="${esc(l)}">نسخ الرابط</button><button type="button" class="red" data-act="delInvite" data-id="${esc(iv.id)}">إلغاء</button></div></li>`; }).join('')}</ul>`:'<p class="mute">لا توجد روابط محددة بعد.</p>'}
+  <div class="row"><button type="button" class="gold" data-act="newInvite">+ رابط لعائلات محددة</button></div></div>
   <div class="card"><div class="row between"><h3 style="font-size:17px">الأعضاء</h3><span class="mute">${SP.openEdit?'الجميع محررون':`المحررون: ${eds.length}${isAdminUser?'':' من '+MAX_EDITORS}`}</span></div>
-  ${members.length?`<ul class="list">${members.map(m=>{const isE=eds.includes(m.id);return `<li><div><div>${esc(m.name||m.email||'عضو')}</div><div class="mute">${esc(m.email||'')} · ${isE||SP.openEdit?'محرر':'مشاهد'}</div></div><div class="row">${isE?`<button type="button" class="ghost" data-act="demote" data-id="${esc(m.id)}">جعله مشاهداً</button>`:`<button type="button" class="p" data-act="promote" data-id="${esc(m.id)}" ${eds.length>=maxEd()?'disabled':''}>جعله محرراً</button>`}<button type="button" class="red" data-act="kick" data-id="${esc(m.id)}">إزالة</button></div></li>`}).join('')}</ul>`:'<p class="mute">لم ينضم أحد بعد. أرسل رابط الدعوة.</p>'}</div>`;
+  ${members.length?`<ul class="list">${members.map(m=>{const isE=eds.includes(m.id);return `<li><div><div>${esc(m.name||m.email||'عضو')}</div><div class="mute">${esc(m.email||'')} · ${isE||SP.openEdit?'محرر':'مشاهد'} · يرى: ${Array.isArray(m.fams)&&m.fams.length?esc(m.fams.map(x=>(S.families[x]||{}).name||'؟').join('، ')):'كل العائلات'}</div></div><div class="row"><button type="button" class="ghost" data-act="memFams" data-id="${esc(m.id)}">العائلات المتاحة</button>${isE?`<button type="button" class="ghost" data-act="demote" data-id="${esc(m.id)}">جعله مشاهداً</button>`:`<button type="button" class="p" data-act="promote" data-id="${esc(m.id)}" ${eds.length>=maxEd()?'disabled':''}>جعله محرراً</button>`}<button type="button" class="red" data-act="kick" data-id="${esc(m.id)}">إزالة</button></div></li>`}).join('')}</ul>`:'<p class="mute">لم ينضم أحد بعد. أرسل رابط الدعوة.</p>'}</div>`;
 }
 async function adminView(){
   let L=[]; try{ const qs=await getDocs(collection(fdb,'licenses')); L=qs.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.t||0)-(a.t||0)); }catch(e){ err(e); }
@@ -530,7 +549,7 @@ const candRow = id => `<div class="cand"><div class="row">${av(id)}<span>${esc(d
 function addFlow({title,g,exclude,make,link}){
   open(`<h3>${esc(title)}</h3><label>الاسم<input id="nm" required></label>${g?'':'<label>النوع<select id="gd"><option value="m">ذكر</option><option value="f">أنثى</option></select></label>'}<div class="row"><button class="p" type="submit">متابعة</button>${cancel}</div>`);
   df.onsubmit=e=>{ e.preventDefault(); const n=$('#nm').value.trim(); if(!n) return; const gd=g||$('#gd').value, fn=first(n), ex=exclude||new Set();
-    const cands=Object.keys(S.persons).filter(id=>{ const p=P(id); return p.g===gd && !ex.has(id) && (first(p.name)===fn || norm(dispName(id)).includes(norm(n))); });
+    const cands=Object.keys(S.persons).filter(id=>{ const p=P(id); return canSee(id) && p.g===gd && !ex.has(id) && (first(p.name)===fn || norm(dispName(id)).includes(norm(n))); });
     if(!cands.length){ dlg.close(); make(n,gd); return; }
     open(`<h3>هل تقصد أحد هؤلاء؟</h3><p class="mute" style="margin:0">في الشجرة ${cands.length===1?'شخص':'أشخاص'} باسم «${esc(n)}». إن كان أحدهم هو المقصود فاربطه بدل إضافة نسخة مكررة.</p><div class="cands">${cands.map(candRow).join('')}</div><div class="row"><button class="p" type="button" id="isNew">لا، شخص جديد</button>${cancel}</div>`,()=>{
       $('#isNew').onclick=()=>{ dlg.close(); make(n,gd); };
@@ -541,7 +560,7 @@ function addFlow({title,g,exclude,make,link}){
 function linkFlow({title,g,exclude,link}){
   open(`<h3>${esc(title)}</h3><input id="ls" type="search" placeholder="اكتب جزءاً من الاسم…" autocomplete="off"><div class="cands" id="lc"></div><div class="row">${cancel}</div>`,()=>{
     const draw=()=>{ const q=norm($('#ls').value), ex=exclude||new Set();
-      const res=Object.keys(S.persons).filter(id=>(!g||P(id).g===g)&&!ex.has(id)&&norm(dispName(id)).includes(q)).slice(0,40);
+      const res=Object.keys(S.persons).filter(id=>canSee(id)&&(!g||P(id).g===g)&&!ex.has(id)&&norm(dispName(id)).includes(q)).slice(0,40);
       $('#lc').innerHTML=res.length?res.map(candRow).join(''):'<p class="mute">لا نتائج.</p>';
       $('#lc').querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>{ const r=link(b.dataset.pick); r?showErr(r):dlg.close(); });
     };
@@ -551,11 +570,15 @@ function linkFlow({title,g,exclude,link}){
 function confirmBox(title,text,yes,fn,cls='red'){ open(`<h3>${esc(title)}</h3><p class="mute" style="margin:0">${text}</p><div class="row"><button type="button" class="${cls}" id="yes">${esc(yes)}</button>${cancel}</div>`,()=>{ $('#yes').onclick=()=>{ dlg.close(); fn(); }; }); }
 function shrink(file){ return new Promise(res=>{ const img=new Image(); img.onload=()=>{ const s=240,c=document.createElement('canvas'),r=Math.min(1,s/Math.max(img.width,img.height)); c.width=Math.round(img.width*r); c.height=Math.round(img.height*r); c.getContext('2d').drawImage(img,0,0,c.width,c.height); res(c.toDataURL('image/jpeg',.8)); URL.revokeObjectURL(img.src); }; img.onerror=()=>res(undefined); img.src=URL.createObjectURL(file); }); }
 function to(v){ if (cur.v===v.v && cur.id===v.id) return; hist.push(cur); if (hist.length>60) hist.shift(); cur=v; try{ history.pushState({d:hist.length},''); }catch(e){} render(); scrollTo(0,0); }
-function go(id){ to({v:'person',id}); }
+function go(id){ if(!canSee(id)) return flash('هذا الشخص خارج العائلات المتاحة لك'); to({v:'person',id}); }
 addEventListener('popstate',()=>{ if(dlg.open){ dlg.close(); } if(hist.length){ cur=hist.pop(); render(); scrollTo(0,0); } });
 
 /* ---------- actions ---------- */
 const A = {
+  anon(){ open(`<h3>الدخول باسمك</h3><p class="mute" style="margin:0">اكتب اسمك كما تحب أن يظهر لصاحب الشجرة وفي سجل التعديلات.</p><label>اسمك<input id="an" required placeholder="مثال: أحمد محمد"></label><div class="row"><button class="p" type="submit">دخول</button>${cancel}</div>`);
+    df.onsubmit=async e=>{ e.preventDefault(); const n=$('#an').value.trim(); if(!n) return; pendingName=n;
+      try{ const c=await signInAnonymously(auth); await updateProfile(c.user,{displayName:n}); dlg.close(); }
+      catch(e2){ console.error(e2); showErr(e2.code==='auth/operation-not-allowed'?'الدخول بدون حساب غير مفعّل بعد. اطلب من صاحب الشجرة تفعيله، أو ادخل بحساب Google.':'تعذّر الدخول، حاول مرة أخرى'); } }; },
   google(){ signInWithPopup(auth,new GoogleAuthProvider()).catch(err); },
   emailLogin(){ open(`<h3>الدخول بالبريد الإلكتروني</h3><label>الاسم (للحساب الجديد فقط)<input id="en"></label><label>البريد الإلكتروني<input id="em" type="email" dir="ltr" required></label><label>كلمة المرور (6 أحرف على الأقل)<input id="pw" type="password" dir="ltr" required></label>
     <div class="row"><button class="p" type="submit">دخول</button><button type="button" id="reg">إنشاء حساب جديد</button>${cancel}</div>`,()=>{
@@ -660,12 +683,26 @@ const A = {
       const bind=root=>root.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>{ const r=pick(b.dataset.pick); if(r) showErr(r); });
       bind(df);
       const draw=()=>{ const q=norm($('#ls').value); if(!q){ $('#lc').innerHTML=''; return; }
-        const res=Object.keys(S.persons).filter(x=>P(x).g===g&&!ex.has(x)&&norm(dispName(x)).includes(q)).slice(0,30);
+        const res=Object.keys(S.persons).filter(x=>canSee(x)&&P(x).g===g&&!ex.has(x)&&norm(dispName(x)).includes(q)).slice(0,30);
         $('#lc').innerHTML=res.length?res.map(candRow).join(''):'<p class="mute">لا نتائج.</p>'; bind($('#lc')); };
       $('#ls').oninput=draw;
       const u=$('#unlinkP'); if(u) u.onclick=()=>{ dlg.close(); tx(`فك ارتباط ${c.name} ب${l} ${P(c[k]).name}`,put=>setParentOps(cid,k,null,put)); };
     }); },
   restore(_,el){ undo(el.dataset.id,true); },
+  _famPicker(title,sel,withName,onSave){
+    const L=famsSorted();
+    open(`<h3>${esc(title)}</h3>${withName?'<label>اسم للرابط (لك فقط)<input id="ivn" placeholder="مثال: أقارب الوالدة"></label>':''}
+      <div class="mute">اختر العائلات التي تظهر:</div>
+      <div class="cands">${L.map(([fid,f])=>`<label style="display:flex;align-items:center;gap:10px;color:inherit;min-height:40px"><input type="checkbox" class="fpk" value="${esc(fid)}" style="width:22px;height:22px;min-height:0" ${sel&&sel.includes(fid)?'checked':''}> ${esc(f.name)}</label>`).join('')}</div>
+      ${withName?'':'<p class="mute" style="margin:0">إن لم تحدد أي عائلة، يرى كل العائلات.</p>'}
+      <div class="row"><button class="p" type="submit">حفظ</button>${cancel}</div>`);
+    df.onsubmit=e=>{ e.preventDefault(); const picked=L.map(([fid])=>fid).filter(fid=>df.querySelector(`.fpk[value="${CSS.escape(fid)}"]`).checked);
+      if(withName&&!picked.length) return showErr('اختر عائلة واحدة على الأقل'); onSave(picked, withName?$('#ivn').value.trim():''); dlg.close(); render(); };
+  },
+  newInvite(){ A._famPicker('رابط دعوة لعائلات محددة',null,true,(fams,name)=>{ setDoc(doc(fdb,'spaces',SP.id,'invites',rid(12)),{name:name||fams.map(x=>S.families[x].name).join('، '),fams,t:Date.now()}).then(()=>flash('تم إنشاء الرابط، انسخه من القائمة')).catch(err); }); },
+  delInvite(_,el){ confirmBox('إلغاء هذا الرابط؟','لن يستطيع أحد الانضمام به بعد الآن. من انضم به سابقاً يبقى عضواً.','إلغاء الرابط',()=>deleteDoc(doc(fdb,'spaces',SP.id,'invites',el.dataset.id)).catch(err)); },
+  memFams(_,el){ const m=members.find(x=>x.id===el.dataset.id); if(!m) return;
+    A._famPicker(`العائلات المتاحة لـ ${m.name||m.email||'العضو'}`,m.fams||[],false,(fams)=>{ updateDoc(doc(fdb,'spaces',SP.id,'members',m.id),{fams}).then(()=>flash('تم الحفظ')).catch(err); }); },
   toggleEdit(){ editMode=!editMode; render(); },
   mvKid(id,el){ const k=el.dataset.k, sp=el.dataset.sp, d=+el.dataset.d;
     const spouses=new Set(mars(id).map(([,m])=>m.h===id?m.w:m.h));
