@@ -144,6 +144,7 @@ input,select,textarea{background:#0b2418;border-color:#2b5c41;border-radius:14px
 .tnode.f{background:#4d1833;border-color:#f3a2c6}
 .tnode.root{background:#e3b63b;border-color:#fff1b8;color:#2a1a04}
 .tnode small{font-size:11px;color:var(--gold)}
+button:disabled{opacity:.45;cursor:not-allowed}
 @media (max-width:420px){.wife{padding:70px 7% 80px}.wife .hd .kn.big{font-size:23px}.klist .kn{font-size:16px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
@@ -162,7 +163,7 @@ input,select,textarea{background:#0b2418;border-color:#2b5c41;border-radius:14px
 import { firebaseConfig, APP_NAME, MAX_EDITORS, BUY_URL } from './config.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile, signOut } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
-import { getFirestore, doc, collection, getDoc, getDocs, setDoc, deleteDoc, updateDoc, onSnapshot, writeBatch, query, orderBy, limit, arrayUnion, arrayRemove } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+import { getFirestore, doc, collection, getDoc, getDocs, setDoc, deleteDoc, updateDoc, onSnapshot, writeBatch, query, where, orderBy, limit, arrayUnion, arrayRemove } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -315,22 +316,32 @@ async function tx(desc, fn){
   const ch=[], seen=new Set(), ops=[];
   const put=(c,id,v)=>{ const k=c+'/'+id; if(!seen.has(k)){ seen.add(k); ch.push({c,id,before:S[c][id]?JSON.parse(JSON.stringify(S[c][id])):null}); } if(v==null) delete S[c][id]; else S[c][id]=v; ops.push([c,id,v]); };
   fn(put);
-  let keep = ch; if (JSON.stringify(ch).length > 700000) keep = null;
-  ops.push(['log', rid(), {t:Date.now(), desc, by:U.uid, byName:U.displayName||U.email||'', ch:keep}]);
+  const del = ops.some(([c,,v])=>v==null && c!=='log');
+  const parts=[]; let curP=[], sz=0;
+  for(const x of ch){ const l=JSON.stringify(x).length; if(sz+l>600000 && curP.length){ parts.push(curP); curP=[]; sz=0; } curP.push(x); sz+=l; }
+  parts.push(curP);
+  const lid=rid(), t=Date.now();
+  parts.slice(1).forEach((p,i)=>ops.push(['log', rid(), {t, part:true, of:lid, i, ch:p}]));
+  ops.push(['log', lid, {t, desc, by:U.uid, byName:U.displayName||U.email||'', ch:parts[0], np:parts.length-1, ...(del?{del:true}:{})}]);
   render();
   try { await commitOps(ops); } catch(e) { err(e); }
 }
-async function undo(lid){
-  const l=S.log[lid]; if(!l||!l.ch) return;
-  const ops=[...l.ch].reverse().map(c=>[c.c,c.id,c.before]); ops.push(['log',lid,{...l,undone:true}]);
-  try { await commitOps(ops); flash('تم التراجع'); } catch(e){ err(e); }
+async function undo(lid,silent){
+  try {
+    let l=S.log[lid]; if(!l){ const d=await getDoc(doc(fdb,'spaces',SP.id,'log',lid)); if(!d.exists()) return; l=d.data(); }
+    if(!l.ch) return flash('لا يمكن التراجع عن هذه العملية');
+    let ch=[...l.ch];
+    if(l.np){ const qs=await getDocs(query(collection(fdb,'spaces',SP.id,'log'),where('of','==',lid))); const ps=qs.docs.map(d=>d.data()).sort((a,b)=>a.i-b.i); if(ps.length<l.np) return flash('جزء من بيانات الاستعادة مفقود'); ps.forEach(p=>ch.push(...p.ch)); }
+    const ops=ch.reverse().map(c=>[c.c,c.id,c.before]); ops.push(['log',lid,{...l,undone:true}]);
+    await commitOps(ops); flash(silent?'تمت الاستعادة':'تم التراجع'); if(cur.v==='trash') render();
+  } catch(e){ err(e); }
 }
 
 /* ---------- views ---------- */
 function nav(){
   const b=[];
   if (U && hist.length) b.push(['back','→ رجوع']);
-  if (U && SP) { b.push(['home','العائلات']); b.push(['log','السجل']); if(role()==='owner') b.push(['settings','الأعضاء']); }
+  if (U && SP) { b.push(['home','العائلات']); b.push(['log','السجل']); if(canEdit()) b.push(['trash','المحذوفات']); if(role()==='owner') b.push(['settings','الأعضاء']); }
   if (U && (mySpaces.length>1 || !SP)) b.push(['spaces','مساحاتي']);
   if (U && isAdminUser) b.push(['admin','الأكواد']);
   if (U) b.push(['account','حسابي']);
@@ -349,6 +360,7 @@ function render(){
   else if (c==='person' && P(cur.id)) v.innerHTML=personView(cur.id);
   else if (c==='tree' && P(cur.id)) { v.innerHTML=treeView(cur.id); drawTree(); }
   else if (c==='log') v.innerHTML=logView();
+  else if (c==='trash') { v.innerHTML='<p class="mute">جاري تحميل المحذوفات…</p>'; trashView().then(h=>{ if(cur.v==='trash') v.innerHTML=h; }); }
   else if (c==='settings') v.innerHTML=settingsView();
   else if (c==='search') v.innerHTML=searchView(cur.q);
   else { cur={v:'home'}; v.innerHTML=homeView(); }
@@ -387,7 +399,7 @@ function homeView(){
   (fams.length>1?`<div class="row" style="margin-bottom:12px"><label class="tdl">ترتيب العائلات <select id="famSort">${[['manual','ترتيبي الخاص'],['count','حسب العدد (الأكبر أولاً)'],['countAsc','حسب العدد (الأصغر أولاً)'],['alpha','أبجدياً']].map(([v,l])=>`<option value="${v}" ${famSort()===v?'selected':''}>${l}</option>`).join('')}</select></label></div>`:'')+
   fams.map(([fid,f],i)=>`<div class="card">${man?`<div class="row" style="justify-content:flex-end;margin-bottom:6px">${i>0?`<button type="button" class="badge" data-act="mvFam" data-id="${esc(fid)}" data-d="-1">↑ لأعلى</button>`:''}${i<fams.length-1?`<button type="button" class="badge" data-act="mvFam" data-id="${esc(fid)}" data-d="1">↓ لأسفل</button>`:''}</div>`:''}<div class="row between fam" data-go="${esc(f.rootId)}" role="button" tabindex="0"><div class="row">${av(f.rootId)}<div><h3>${esc(f.name)}</h3><div class="mute">الجد: ${esc(dispName(f.rootId))} · الذرية: ${desc(f.rootId).size}</div></div></div><span class="mute">فتح ←</span></div>
   <div class="row" style="margin-top:10px"><button type="button" class="bud" data-act="showTree" data-k="${esc(f.rootId)}">عرض الشجرة كاملة</button></div>
-  ${ed?`<div class="row" style="margin-top:10px"><button type="button" class="ghost" data-act="renFam" data-id="${esc(fid)}">تعديل الاسم واللقب</button><button type="button" class="red" data-act="delFam" data-id="${esc(fid)}">حذف العائلة</button></div>`:''}</div>`).join('')+indHtml()+tools;
+  ${ed?`<div class="row" style="margin-top:10px"><button type="button" class="ghost" data-act="renFam" data-id="${esc(fid)}">تعديل الاسم واللقب</button><button type="button" class="red" data-act="delFam" data-id="${esc(fid)}" ${role()==='owner'?'':'hidden'}>حذف العائلة</button></div>`:''}</div>`).join('')+indHtml()+tools;
 }
 function searchView(q){
   const nq=norm(q), res=Object.keys(S.persons).filter(id=>norm(dispName(id)).includes(nq)).slice(0,60);
@@ -427,7 +439,7 @@ function personView(id){
   <div class="gens" style="margin-top:12px">${genLines(id).map(x=>x.d===0?`<span class="gen root">${CROWN}${x.f.ind?'رأس فرع':'الجد الأكبر لعائلة'} ${esc(x.f.name)} <small>· الجيل الأول</small></span>`:`<span class="gen" style="background:${genColor(x.d)}">${genName(x.d+1)} من ${esc(x.f.name)}${x.side?` <small>· ${SIDE[x.side]}</small>`:''}</span>`).join('')}</div>
   ${facts.length?`<div class="facts">${facts.map(([a,b])=>`<div><b>${a}</b>${esc(b)}</div>`).join('')}</div>`:''}
   ${p.notes?`<p style="margin:12px 0 0;white-space:pre-wrap">${esc(p.notes)}</p>`:''}
-  ${ed?'<div class="row" style="margin-top:12px"><button type="button" data-act="edit">تعديل البيانات والصورة</button><button type="button" class="red" data-act="del">حذف الشخص</button>'+(p.ind?'<button type="button" class="gold" data-act="toFam">تحويل إلى عائلة</button>':'')+'</div>':''}</div>
+  ${ed?'<div class="row" style="margin-top:12px"><button type="button" data-act="edit">تعديل البيانات والصورة</button><button type="button" class="red" data-act="del"'+(Object.values(S.families).some(x=>x.rootId===id)&&role()!=='owner'?' hidden':'')+'>حذف الشخص</button>'+(p.ind?'<button type="button" class="gold" data-act="toFam">تحويل إلى عائلة</button>':'')+'</div>':''}</div>
   <div class="card sec"><h3>الوالدان</h3><div class="parents">${par}</div></div>
   <div class="card sec wives"><div class="row between" style="margin-bottom:10px"><h3 style="margin:0">${f?'الأزواج':'الزوجات'} والأبناء</h3>${ed&&(ms.length||allK.length)?`<button type="button" class="${editMode?'p':'ghost'}" data-act="toggleEdit">${editMode?'تم':'ترتيب وتعديل'}</button>`:''}</div>
   ${marHtml||`<p class="mute" style="margin-top:0">لم ${f?'يُضف زوج':'تُضف زوجة'} بعد.</p>`}
@@ -473,8 +485,13 @@ function drawTree(){
 function fitZ(){ const sc=$('#tscroll'); if(!sc||!TL) return 1; return Math.max(.15,Math.min(1,(sc.clientWidth-8)/TL.W)); }
 function applyZ(){ const c=$('#tcanvas'), z=$('#tsizer'); if(!c||!TL) return; c.style.transform=`scale(${TZ})`; z.style.width=TL.W*TZ+'px'; z.style.height=TL.H*TZ+'px'; }
 function treeHtml(id,seen){ if(seen.has(id)) return ''; seen.add(id); const ks=kids(id); if(!ks.length) return ''; return '<ul>'+ks.map(k=>{const g=genInfo(k); return `<li>${g?`<span class="lv" style="background:${genColor(g.d)}">${g.d+1}</span>`:''}<a data-go="${esc(k)}">${esc(P(k).name)}</a>${treeHtml(k,seen)}</li>`;}).join('')+'</ul>'; }
+async function trashView(){
+  let L=[]; try{ const qs=await getDocs(query(collection(fdb,'spaces',SP.id,'log'),where('del','==',true))); L=qs.docs.map(d=>[d.id,d.data()]).sort((a,b)=>b[1].t-a[1].t).slice(0,200); }catch(e){ err(e); }
+  return `<h2 style="font-size:24px;margin-bottom:6px">المحذوفات</h2><p class="mute" style="margin:0 0 12px">كل عملية حذف تُحفظ هنا ويمكن استعادتها كما كانت، مع الروابط والأبناء.</p>
+  <div class="card">${L.length?`<ul class="list">${L.map(([lid,l])=>`<li class="${l.undone?'undone':''}"><div><div>${esc(l.desc)}</div><div class="mute">${new Date(l.t).toLocaleString('ar')} · ${esc(l.byName||'')}${l.undone?' · تمت استعادته':''}</div></div>${l.undone||!l.ch?'':`<button type="button" class="gold" data-act="restore" data-id="${esc(lid)}">استعادة</button>`}</li>`).join('')}</ul>`:'<p class="mute">لا توجد محذوفات.</p>'}</div>`;
+}
 function logView(){
-  const L=Object.entries(S.log).sort((a,b)=>b[1].t-a[1].t), ed=canEdit();
+  const L=Object.entries(S.log).filter(([,l])=>!l.part).sort((a,b)=>b[1].t-a[1].t), ed=canEdit();
   return `<h2 style="font-size:22px;margin-bottom:12px">سجل التعديلات</h2><div class="card">${L.length?`<ul class="list">${L.map(([lid,l])=>`<li class="${l.undone?'undone':''}"><div><div>${esc(l.desc)}</div><div class="mute">${new Date(l.t).toLocaleString('ar')} · ${esc(l.byName||'')}</div></div>${!ed||l.undone||!l.ch?'':`<button type="button" class="ghost" data-act="undo" data-id="${esc(lid)}">تراجع</button>`}</li>`).join('')}</ul>`:'<p class="mute">لا تعديلات بعد.</p>'}</div>`;
 }
 function settingsView(){
@@ -563,15 +580,17 @@ const A = {
       if(f){ dlg.close(); const n={...f,name:fn,sn}; delete n.sfx; tx(`تعديل إعدادات عائلة ${fn}`,put=>put('families',id,n)); return; }
       const rn=$('#rn').value.trim(); if(!rn) return; dlg.close(); const pid=rid();
       tx(`إنشاء عائلة ${fn} بالجد ${rn}`,put=>{ put('persons',pid,{name:rn,g:'m',t:Date.now()}); put('families',rid(),{name:fn,sn,rootId:pid,t:Date.now()}); }); go(pid); }; },
-  delFam(_,el){ const id=el.dataset.id,f=S.families[id],d=desc(f.rootId);
-    open(`<h3>حذف عائلة ${esc(f.name)}</h3><p class="mute" style="margin:0">اختر طريقة الحذف. يمكنك التراجع من السجل.</p>
+  delFam(_,el){ if(role()!=='owner') return flash('حذف العائلة متاح لمالك المساحة فقط'); const id=el.dataset.id,f=S.families[id],d=desc(f.rootId);
+    open(`<h3>حذف عائلة ${esc(f.name)}</h3><p class="mute" style="margin:0">اختر طريقة الحذف. أي حذف يمكن استعادته لاحقاً من «المحذوفات».</p>
     <button type="button" id="d1">حذف اسم العائلة فقط (يبقى الأفراد)</button><button type="button" class="red" id="d2">حذف الجد وكل ذريته (العدد: ${d.size+1})</button>${cancel}`,()=>{
-      $('#d1').onclick=()=>{ dlg.close(); tx(`حذف اسم عائلة ${f.name}`,put=>put('families',id,null)); };
-      $('#d2').onclick=()=>{ dlg.close(); const all=new Set([f.rootId,...d]); tx(`حذف عائلة ${f.name} بكل أفرادها`,put=>{
-        for(const [mid,m] of Object.entries(S.marriages)) if(all.has(m.h)||all.has(m.w)) put('marriages',mid,null);
-        for(const [pid,p] of Object.entries(S.persons)) if(!all.has(pid)&&(all.has(p.fa)||all.has(p.mo))){ const n={...p}; if(all.has(n.fa)) delete n.fa; if(all.has(n.mo)) delete n.mo; put('persons',pid,n); }
-        for(const [fid,x] of Object.entries(S.families)) if(all.has(x.rootId)) put('families',fid,null);
-        for(const pid of all) put('persons',pid,null); }); cur={v:'home'}; };
+      $('#d1').onclick=()=>A._confirmDel(`حذف اسم عائلة ${f.name}`,`تختفي «${esc(f.name)}» من قائمة العائلات، ويبقى كل أفرادها في الشجرة.`,()=>tx(`حذف اسم عائلة ${f.name}`,put=>put('families',id,null)));
+      $('#d2').onclick=()=>{ const all=new Set([f.rootId,...d]); A._confirmDel(`حذف عائلة ${f.name} بكل أفرادها`,`سيُحذف <b>${all.size}</b> شخصاً من الشجرة مع روابطهم وصورهم.`,()=>{ tx(`حذف عائلة ${f.name} بكل أفرادها`,put=>removePeople(all,put)); cur={v:'home'}; }); };
+    }); },
+  _confirmDel(title,text,fn){
+    open(`<h3>تأكيد: ${esc(title)}</h3><p class="msg">${text}</p><p class="mute" style="margin:0">للتأكيد اكتب كلمة <b>حذف</b> في الخانة:</p>
+      <input id="cf" autocomplete="off" placeholder="حذف"><div class="row"><button type="button" class="red" id="yes" disabled>نعم، احذف</button>${cancel}</div>`,()=>{
+      const y=$('#yes'); $('#cf').oninput=e=>{ y.disabled=norm(e.target.value)!=='حذف'; };
+      y.onclick=()=>{ if(y.disabled) return; dlg.close(); fn(); flash('تم الحذف. يمكنك استعادته من «المحذوفات»'); };
     }); },
   addSp(id){ const p=P(id),g=isF(p)?'m':'f'; addFlow({title:isF(p)?'إضافة زوج':'إضافة زوجة',g,exclude:blood(id),
     make:n=>{ const sid=rid(); tx(`إضافة ${n} ${g==='f'?'زوجةً':'زوجاً'} لـ ${p.name}`,put=>{ put('persons',sid,{name:n,g,t:Date.now()}); put('marriages',rid(),mk(id,sid)); }); },
@@ -642,6 +661,7 @@ const A = {
       $('#ls').oninput=draw;
       const u=$('#unlinkP'); if(u) u.onclick=()=>{ dlg.close(); tx(`فك ارتباط ${c.name} ب${l} ${P(c[k]).name}`,put=>setParentOps(cid,k,null,put)); };
     }); },
+  restore(_,el){ undo(el.dataset.id,true); },
   toggleEdit(){ editMode=!editMode; render(); },
   mvKid(id,el){ const k=el.dataset.k, sp=el.dataset.sp, d=+el.dataset.d;
     const spouses=new Set(mars(id).map(([,m])=>m.h===id?m.w:m.h));
