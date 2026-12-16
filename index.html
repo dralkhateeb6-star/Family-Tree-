@@ -259,6 +259,10 @@ const blood = id => new Set([id,...ancestors(id),...desc(id)]);
 function visSet(){ if(!ALLOWED) return null; if(VIS) return VIS; const v=new Set();
   for(const fid of ALLOWED){ const f=S.families[fid]; if(!f||!P(f.rootId)) continue; v.add(f.rootId); desc(f.rootId,v); }
   for(const x of [...v]) for(const [,m] of mars(x)){ v.add(m.h); v.add(m.w); }
+  // الفروع المستقلة المرتبطة بهذه العائلات (بالزواج) تظهر كاملة
+  for(const [pid,p] of Object.entries(S.persons)){ if(!p.ind) continue;
+    const br=new Set([pid,...ancestors(pid)]); for(const a of [...br]) desc(a,br);
+    if([...br].some(x=>v.has(x))){ for(const x of br) v.add(x); for(const x of br) for(const [,m] of mars(x)){ v.add(m.h); v.add(m.w); } } }
   return VIS=v; }
 const canSee = id => { const v=visSet(); return !v || v.has(id); };
 const GC = ['#1f7a4d','#2b6cb0','#8a3fb0','#c05621','#b83280','#2c7a7b','#6b46c1','#9c4221','#276749','#2a4365'];
@@ -289,7 +293,7 @@ function genLines(id){
     if(rf.has(p[a])) add(rf.get(p[a]),1,a);
     for(const b of ['fa','mo']){ if(!pa[b]) continue; for(const [fid,d] of allFams(pa[b])) add(fid,d+2,a+'.'+b); } }
   const out=[];
-  for(const [fid,m] of byFam){ if(ALLOWED&&!ALLOWED.has(fid)) continue; const f=rootF(fid); if(!f) continue;
+  for(const [fid,m] of byFam){ if(ALLOWED&&!ALLOWED.has(fid)&&!(fid.startsWith('ind:')&&canSee(fid.slice(4)))) continue; const f=rootF(fid); if(!f) continue;
     const L=[...m.entries()].sort((x,y)=>x[1]-y[1]);
     // إذا كان نفس الجيل من جهتين مختلفتين يكفي ذكر الأقرب، ونُبقي الجهات المختلفة إن اختلف الجيل
     for(const [side,d] of L) out.push({fid,f,d,side});
@@ -399,8 +403,7 @@ function accountView(){
   <div class="row"><button type="button" data-act="copyUid">نسخ المعرّف</button><button type="button" class="red" data-act="logout">تسجيل الخروج</button></div></div>`;
 }
 function indHtml(){
-  if(ALLOWED) return '';
-  const L=Object.entries(S.persons).filter(([,p])=>p.ind).sort((a,b)=>(a[1].t||0)-(b[1].t||0));
+  const L=Object.entries(S.persons).filter(([id,p])=>p.ind&&canSee(id)).sort((a,b)=>(a[1].t||0)-(b[1].t||0));
   if(!L.length) return '';
   return `<div class="card"><h3 style="font-size:18px;margin-bottom:4px">أشخاص مستقلون</h3><p class="mute" style="margin:0 0 10px">لهم صلة بالعائلة وليسوا من ذريتها. لكل منهم فرعه الخاص.</p><div class="row">${L.map(([id])=>chip(id,true)+`<span class="mute">${kids(id).length?'الذرية: '+desc(id).size:''}</span>`).join('')}</div></div>`;
 }
