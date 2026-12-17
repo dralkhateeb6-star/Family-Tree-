@@ -153,6 +153,13 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .vstack{display:grid;gap:8px;margin-top:10px;justify-items:start}.vstack button{min-width:62%}
 .bud.alt{background:#e3b63b;color:#2a1a04}
 .plist .klist li{padding:2px 12px}.plist .kn small{display:block;font-weight:400;font-size:13px;color:var(--mute)}
+.bud.nas{background:#8b5a2b;color:#fff7e0}
+.art p{line-height:1.95;margin:0 0 12px;font-size:16.5px}
+.art .ih{font-size:21px;color:var(--gold);margin:18px 0 8px}
+.art blockquote{margin:0 0 12px;padding:10px 14px;border-inline-start:4px solid var(--gold);background:#0b2418;border-radius:10px;line-height:1.9}
+.art .inote{background:#2a1d0c;border:1px solid #8b5a2b;border-radius:12px;padding:10px 14px;font-size:15px}
+#dlg .fin{font-size:13px}#dlg .fin input{min-height:0;padding:6px;font-size:14px}
+#dlg textarea{font-size:15px;line-height:1.7}
 @media (max-width:420px){.wife{padding:70px 7% 80px}.wife .hd .kn.big{font-size:23px}.klist .kn{font-size:16px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
@@ -381,6 +388,7 @@ function render(){
   else if (c==='person' && P(cur.id)) v.innerHTML=personView(cur.id);
   else if (c==='tree' && P(cur.id)) { v.innerHTML=treeView(cur.id); drawTree(); }
   else if (c==='people' && P(cur.id)) v.innerHTML=peopleView(cur.id);
+  else if (c==='info' && S.families[cur.id]) v.innerHTML=infoView(cur.id);
   else if (c==='log') v.innerHTML=logView();
   else if (c==='trash') { v.innerHTML='<p class="mute">جاري تحميل المحذوفات…</p>'; trashView().then(h=>{ if(cur.v==='trash') v.innerHTML=h; }); }
   else if (c==='settings') v.innerHTML=settingsView();
@@ -426,7 +434,7 @@ function homeView(){
   return `<div class="row between" style="margin-bottom:14px"><h2 style="font-size:22px">العائلات <span class="mute">· عدد الأفراد: ${n}</span></h2>${ed?'<span class="row"><button class="p" type="button" data-act="newFam">عائلة جديدة</button><button class="ghost" type="button" data-act="newPerson">+ شخص مستقل</button></span>':''}</div>`+
   (fams.length>1?`<div class="row" style="margin-bottom:12px"><label class="tdl">ترتيب العائلات <select id="famSort">${[['manual','ترتيبي الخاص'],['count','حسب العدد (الأكبر أولاً)'],['countAsc','حسب العدد (الأصغر أولاً)'],['alpha','أبجدياً']].map(([v,l])=>`<option value="${v}" ${famSort()===v?'selected':''}>${l}</option>`).join('')}</select></label>${ed&&famSort()!=='manual'?'<span class="mute">لترتيبها يدوياً بالأسهم اختر «ترتيبي الخاص»</span>':''}</div>`:'')+
   fams.map(([fid,f],i)=>`<div class="card">${man?`<div class="ordbar"><span class="ordn">${i+1}</span><span class="mute">الترتيب</span><span class="ordbtns"><button type="button" class="arw" aria-label="نقل لأعلى" data-act="mvFam" data-id="${esc(fid)}" data-d="-1" ${i>0?'':'disabled'}>▲</button><button type="button" class="arw" aria-label="نقل لأسفل" data-act="mvFam" data-id="${esc(fid)}" data-d="1" ${i<fams.length-1?'':'disabled'}>▼</button></span></div>`:''}<div class="row between fam" data-go="${esc(f.rootId)}" role="button" tabindex="0"><div class="row">${av(f.rootId)}<div><h3>${esc(f.name)}</h3><div class="mute">الجد: ${esc(dispName(f.rootId))} · الذرية: ${desc(f.rootId).size}</div></div></div><span class="mute">فتح ←</span></div>
-  <div class="vstack"><button type="button" class="bud" data-act="showTree" data-k="${esc(f.rootId)}">عرض الشجرة كاملة</button><button type="button" class="bud alt" data-go="${esc(f.rootId)}">عرض العائلة بالأفراد</button></div>
+  <div class="vstack"><button type="button" class="bud" data-act="showTree" data-k="${esc(f.rootId)}">عرض الشجرة كاملة</button><button type="button" class="bud alt" data-go="${esc(f.rootId)}">عرض العائلة بالأفراد</button>${(f.nasab||f.history)?`<button type="button" class="bud nas" data-act="famInfo" data-id="${esc(fid)}">النسب والتاريخ</button>`:(ed?`<button type="button" class="ghost" data-act="editInfo" data-id="${esc(fid)}">+ إضافة النسب والتاريخ</button>`:'')}</div>
   ${ed?`<div class="row" style="margin-top:10px"><button type="button" class="ghost" data-act="renFam" data-id="${esc(fid)}">تعديل الاسم واللقب</button><button type="button" class="red" data-act="delFam" data-id="${esc(fid)}" ${role()==='owner'?'':'hidden'}>حذف العائلة</button></div>`:''}</div>`).join('')+indHtml()+tools;
 }
 function searchView(q){
@@ -512,6 +520,19 @@ function drawTree(){
 }
 function fitZ(){ const sc=$('#tscroll'); if(!sc||!TL) return 1; return Math.max(.15,Math.min(1,(sc.clientWidth-8)/TL.W)); }
 function applyZ(){ const c=$('#tcanvas'), z=$('#tsizer'); if(!c||!TL) return; c.style.transform=`scale(${TZ})`; z.style.width=TL.W*TZ+'px'; z.style.height=TL.H*TZ+'px'; }
+function richText(t){
+  return String(t||'').replace(/\r/g,'').split(/\n{2,}/).map(b=>{ b=b.trim(); if(!b) return '';
+    if(b.startsWith('## ')) return `<h3 class="ih">${esc(b.slice(3))}</h3>`;
+    if(b.startsWith('> ')) return `<blockquote>${esc(b.slice(2)).replace(/\n/g,'<br>')}</blockquote>`;
+    if(b.startsWith('* ')) return `<p class="inote">${esc(b.slice(2)).replace(/\n/g,'<br>')}</p>`;
+    return `<p>${esc(b).replace(/\n/g,'<br>')}</p>`; }).join('');
+}
+function infoView(fid){ const f=S.families[fid], ed=canEdit();
+  return `<div class="row between" style="margin-bottom:12px"><h2 style="font-size:26px">نسب عائلة ${esc(f.name)} وتاريخها</h2>${ed?`<button type="button" class="ghost" data-act="editInfo" data-id="${esc(fid)}">تعديل</button>`:''}</div>
+  ${f.nasab?`<section class="card art"><h3 class="ih" style="margin-top:0">النسب</h3>${richText(f.nasab)}</section>`:''}
+  ${f.history?`<section class="card art">${richText(f.history)}</section>`:''}
+  ${!f.nasab&&!f.history?'<p class="mute">لم يُضف شيء بعد.</p>':''}`;
+}
 function peopleView(root){
   const g0=genInfo(root), base=g0?g0.d:0, seen=new Set([root]); let lv=[root]; const levels=[];
   while(lv.length){ levels.push(lv); const nx=[]; for(const x of lv) for(const k of kids(x)) if(!seen.has(k)&&canSee(k)){ seen.add(k); nx.push(k); } lv=nx; }
@@ -722,6 +743,17 @@ const A = {
   delInvite(_,el){ confirmBox('إلغاء هذا الرابط؟','لن يستطيع أحد الانضمام به بعد الآن. من انضم به سابقاً يبقى عضواً.','إلغاء الرابط',()=>deleteDoc(doc(fdb,'spaces',SP.id,'invites',el.dataset.id)).catch(err)); },
   memFams(_,el){ const m=members.find(x=>x.id===el.dataset.id); if(!m) return;
     A._famPicker(`العائلات المتاحة لـ ${m.name||m.email||'العضو'}`,m.fams||[],false,(fams)=>{ updateDoc(doc(fdb,'spaces',SP.id,'members',m.id),{fams}).then(()=>flash('تم الحفظ')).catch(err); }); },
+  famInfo(_,el){ to({v:'info',id:el.dataset.id}); },
+  editInfo(_,el){ const id=el.dataset.id, f=S.families[id];
+    open(`<h3>النسب والتاريخ: ${esc(f.name)}</h3>
+      <label>النسب<textarea id="in1" rows="8">${esc(f.nasab||'')}</textarea></label>
+      <label class="fin">أو اختر ملف نص (.txt) للنسب<input type="file" accept=".txt,text/plain" data-into="in1"></label>
+      <label>التاريخ والمقالات<textarea id="in2" rows="12">${esc(f.history||'')}</textarea></label>
+      <label class="fin">أو اختر ملف نص (.txt) للتاريخ<input type="file" accept=".txt,text/plain" data-into="in2"></label>
+      <p class="mute" style="margin:0">للتنسيق: اترك سطراً فارغاً بين الفقرات. السطر الذي يبدأ بـ «## » يصبح عنواناً، و«> » اقتباساً، و«* » ملاحظة.</p>
+      <div class="row"><button class="p" type="submit">حفظ</button>${cancel}</div>`);
+    df.querySelectorAll('input[data-into]').forEach(inp=>inp.onchange=async()=>{ const fl=inp.files[0]; if(fl) $('#'+inp.dataset.into).value=(await fl.text()).trim(); });
+    df.onsubmit=e=>{ e.preventDefault(); const n={...f,nasab:$('#in1').value.trim(),history:$('#in2').value.trim()}; dlg.close(); tx(`تعديل نسب وتاريخ ${f.name}`,put=>put('families',id,n)); if(cur.v!=='info') to({v:'info',id}); }; },
   toggleEdit(){ editMode=!editMode; render(); },
   mvKid(id,el){ const k=el.dataset.k, sp=el.dataset.sp, d=+el.dataset.d;
     const spouses=new Set(mars(id).map(([,m])=>m.h===id?m.w:m.h));
