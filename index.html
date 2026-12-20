@@ -418,6 +418,10 @@ function render(){
 }
 function loginView(){
   const inv=new URLSearchParams(location.search).get('join');
+  if(IN_APP && !inv) return `<div class="card empty"><h2>${esc(APP_NAME)}</h2><p class="mute">إن أرسل لك أحد أقاربك رابط دعوة، الصقه هنا لتظهر لك العائلات المتاحة لك.</p>
+  <div style="display:grid;gap:10px;max-width:360px;margin:0 auto"><button class="p" type="button" data-act="pasteInvite">لديّ رابط دعوة</button>
+  <button type="button" class="ghost" data-act="anon">الدخول باسمي فقط (بدون حساب)</button>
+  <button type="button" class="ghost" data-act="google">الدخول بحساب Google</button><button type="button" class="ghost" data-act="emailLogin">الدخول بالبريد الإلكتروني</button></div></div>`;
   if(inv) return `<div class="card empty"><h2>دعوة إلى شجرة العائلة</h2><p class="mute">دعاك أحد أقاربك لمشاهدة شجرة العائلة والمشاركة فيها.</p>
   <div style="display:grid;gap:10px;max-width:360px;margin:0 auto"><button class="p" type="button" data-act="anon">الدخول باسمي فقط (بدون حساب)</button>
   <button type="button" class="ghost" data-act="google">الدخول بحساب Google</button><button type="button" class="ghost" data-act="emailLogin">الدخول بالبريد الإلكتروني</button></div>
@@ -426,7 +430,7 @@ function loginView(){
   <div class="row" style="justify-content:center"><button class="p" type="button" data-act="google">الدخول بحساب Google</button><button type="button" class="ghost" data-act="emailLogin">الدخول بالبريد الإلكتروني</button></div></div>`;
 }
 function spacesView(){
-  return `<div class="row between" style="margin-bottom:14px"><h2 style="font-size:22px">مساحاتي</h2><button class="p" type="button" data-act="newSpace">تفعيل مساحة جديدة</button></div>`+
+  return `<div class="row between" style="margin-bottom:14px"><h2 style="font-size:22px">مساحاتي</h2><div class="row">${IN_APP?'<button type="button" class="ghost" data-act="pasteInvite">الانضمام برابط دعوة</button>':''}<button class="p" type="button" data-act="newSpace">تفعيل مساحة جديدة</button></div></div>`+
   (mySpaces.length ? mySpaces.map(s=>`<div class="card fam row between" data-space="${esc(s.id)}" role="button" tabindex="0"><div><h3>${esc(s.name)}</h3><div class="mute">${s.role==='owner'?'أنت المالك':'عضو'}</div></div><span class="mute">فتح ←</span></div>`).join('')
   : `<div class="card empty"><h2>لا توجد مساحات بعد</h2><p class="mute">إن اشتريت التطبيق، اضغط «تفعيل مساحة جديدة» وأدخل كود التفعيل. وإن دعاك أحد أقاربك، افتح رابط الدعوة الذي أرسله لك.</p>${BUY_URL?`<a href="${esc(BUY_URL)}" target="_blank" rel="noopener"><button type="button" class="gold">شراء كود تفعيل</button></a>`:''}</div>`);
 }
@@ -635,6 +639,15 @@ addEventListener('popstate',()=>{ if(dlg.open){ dlg.close(); } if(hist.length){ 
 
 /* ---------- actions ---------- */
 const A = {
+  // App only: invite links open in the browser, so the app lets the person paste the link here.
+  pasteInvite(){ open(`<h3>رابط الدعوة</h3><p class="mute" style="margin:0">الصق رابط الدعوة الذي أرسله لك أحد أقاربك.</p><label>الرابط<textarea id="il" dir="ltr" rows="3" required placeholder="https://…?join=…&code=…"></textarea></label><div class="row"><button class="p" type="submit">متابعة</button>${cancel}</div>`);
+    df.onsubmit=e=>{ e.preventDefault(); const t=$('#il').value;
+      const g=k=>{ const m=t.match(new RegExp('[?&]'+k+'=([^&#\\s]+)')); return m?decodeURIComponent(m[1]):''; };
+      const j=g('join'), c=g('code'), f=g('f');
+      if(!j||!c) return showErr('الرابط غير صحيح. انسخ رابط الدعوة كاملاً كما وصلك.');
+      dlg.close();
+      if(U){ joinSpace(j,c,f||null); return; }
+      history.replaceState(null,'',location.pathname+'?join='+encodeURIComponent(j)+'&code='+encodeURIComponent(c)+(f?'&f='+encodeURIComponent(f):'')); render(); }; },
   anon(){ open(`<h3>الدخول باسمك</h3><p class="mute" style="margin:0">اكتب اسمك كما تحب أن يظهر لصاحب الشجرة وفي سجل التعديلات.</p><label>اسمك<input id="an" required placeholder="مثال: أحمد محمد"></label><div class="row"><button class="p" type="submit">دخول</button>${cancel}</div>`);
     df.onsubmit=async e=>{ e.preventDefault(); const n=$('#an').value.trim(); if(!n) return; pendingName=n;
       try{ const c=await signInAnonymously(auth); await updateProfile(c.user,{displayName:n}); dlg.close(); }
