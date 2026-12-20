@@ -279,9 +279,9 @@ onAuthStateChanged(auth, async u => {
   U = u; leaveSpace();
   if (window.ftIntro) window.ftIntro(!u && !new URLSearchParams(location.search).get('join'));
   if (!u) { cur={v:'login'}; render(); return; }
-  try { isAdminUser = (await getDoc(doc(fdb,'admins',u.uid))).exists(); } catch(e) { isAdminUser = false; }
-  await loadMySpaces();
   const p = new URLSearchParams(location.search);
+  cur={v:'loading', msg: p.get('join') ? 'جاري فتح العائلات المتاحة لك…' : 'جاري تحميل عائلاتك…'}; render();
+  [isAdminUser] = await Promise.all([getDoc(doc(fdb,'admins',u.uid)).then(d=>d.exists()).catch(()=>false), loadMySpaces()]);
   if (p.get('join') && p.get('code')) { await joinSpace(p.get('join'), p.get('code'), p.get('f')); history.replaceState(null,'',location.pathname); return; }
   if (mySpaces.length===1) openSpace(mySpaces[0].id); else { cur={v:'spaces'}; render(); }
 });
@@ -452,7 +452,7 @@ function nav(){
 function render(){
   genCache.clear(); VIS=null; nav();
   const v=$('#view'), c=cur.v;
-  if (c==='loading') v.innerHTML='<p class="mute">جاري التحميل…</p>';
+  if (c==='loading') v.innerHTML=`<div class="card empty"><p class="mute" style="margin:0">${esc(cur.msg||'جاري التحميل…')}</p></div>`;
   else if (c==='login') v.innerHTML=loginView();
   else if (c==='spaces') v.innerHTML=spacesView();
   else if (c==='account') v.innerHTML=accountView();
@@ -701,9 +701,9 @@ const A = {
       if(U){ joinSpace(j,c,f||null); return; }
       history.replaceState(null,'',location.pathname+'?join='+encodeURIComponent(j)+'&code='+encodeURIComponent(c)+(f?'&f='+encodeURIComponent(f):'')); render(); }; },
   anon(){ open(`<h3>الدخول باسمك</h3><p class="mute" style="margin:0">اكتب اسمك كما تحب أن يظهر لصاحب الشجرة وفي سجل التعديلات.</p><label>اسمك<input id="an" required placeholder="مثال: أحمد محمد"></label><div class="row"><button class="p" type="submit">دخول</button>${cancel}</div>`);
-    df.onsubmit=async e=>{ e.preventDefault(); const n=$('#an').value.trim(); if(!n) return; pendingName=n;
-      try{ const c=await signInAnonymously(auth); await updateProfile(c.user,{displayName:n}); dlg.close(); }
-      catch(e2){ console.error(e2); showErr(e2.code==='auth/operation-not-allowed'?'الدخول بدون حساب غير مفعّل بعد. اطلب من صاحب الشجرة تفعيله، أو ادخل بحساب Google.':'تعذّر الدخول، حاول مرة أخرى'); } }; },
+    df.onsubmit=async e=>{ e.preventDefault(); const n=$('#an').value.trim(); if(!n) return; pendingName=n; const sb=df.querySelector('button[type=submit]'); sb.disabled=true; sb.textContent='جاري الدخول…';
+      try{ const c=await signInAnonymously(auth); dlg.close(); await updateProfile(c.user,{displayName:n}); }
+      catch(e2){ console.error(e2); sb.disabled=false; sb.textContent='دخول'; showErr(e2.code==='auth/operation-not-allowed'?'الدخول بدون حساب غير مفعّل بعد. اطلب من صاحب الشجرة تفعيله، أو ادخل بحساب Google.':'تعذّر الدخول، حاول مرة أخرى'); } }; },
   google(){ if(IN_APP){ googleInApp().catch(e=>{ console.error(e); if(e&&(e.code==='app/google-not-ready')) flash('الدخول بحساب Google غير مفعّل في التطبيق بعد'); else if(!/cancel/i.test(String(e&&(e.message||e.code)||''))) flash('تعذّر الدخول بحساب Google'); }); return; } signInWithPopup(auth,new GoogleAuthProvider()).catch(err); },
   emailLogin(){ open(`<h3>الدخول بالبريد الإلكتروني</h3><label>الاسم (للحساب الجديد فقط)<input id="en"></label><label>البريد الإلكتروني<input id="em" type="email" dir="ltr" required></label><label>كلمة المرور (6 أحرف على الأقل)<input id="pw" type="password" dir="ltr" required></label>
     <div class="row"><button class="p" type="submit">دخول</button><button type="button" id="reg">إنشاء حساب جديد</button>${cancel}</div>`,()=>{
