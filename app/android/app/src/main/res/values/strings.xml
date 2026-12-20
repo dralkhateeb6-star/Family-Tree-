@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">شجرة العائلات</string>
+    <string name="title_activity_main">شجرة العائلات</string>
+    <string name="package_name">com.athargames.familytree</string>
+    <string name="custom_url_scheme">com.athargames.familytree</string>
+</resources>

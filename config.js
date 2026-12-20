@@ -17,3 +17,7 @@ export const MAX_EDITORS = 5;
 
 // رابط صفحة الشراء أو التواصل (يظهر لمن لا يملك كود تفعيل). اتركه فارغاً لإخفائه
 export const BUY_URL = "";
+
+// لتطبيق أندرويد فقط: «Web client ID» لتسجيل الدخول بحساب Google داخل التطبيق.
+// تجده في Firebase: Authentication → Sign-in method → Google → Web SDK configuration → Web client ID
+export const GOOGLE_WEB_CLIENT_ID = "";

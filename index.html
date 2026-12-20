@@ -176,13 +176,34 @@ button:disabled{opacity:.45;cursor:not-allowed}
 
 <script type="module">
 import { firebaseConfig, APP_NAME, MAX_EDITORS, BUY_URL } from './config.js';
+import * as CFG from './config.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
-import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile, signOut, signInAnonymously } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
+import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile, signOut, signInAnonymously, signInWithCredential } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import { getFirestore, doc, collection, getDoc, getDocs, setDoc, deleteDoc, updateDoc, onSnapshot, writeBatch, query, where, orderBy, limit, arrayUnion, arrayRemove } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const fdb = getFirestore(app);
+
+/* ---------- Android app (Capacitor) only; the website is unchanged ---------- */
+const IN_APP = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+const nat = (plugin, method, opts) => window.Capacitor.nativePromise(plugin, method, opts || {});
+// Google blocks its sign-in popup inside apps, so the app signs in natively and hands the token to Firebase.
+async function googleInApp(){
+  const id = CFG.GOOGLE_WEB_CLIENT_ID;
+  if (!id) throw { code: 'app/google-not-ready' };
+  await nat('SocialLogin', 'initialize', { google: { webClientId: id, skipAuthOnlyAuthorizationAfterSignIn: true } });
+  const r = await nat('SocialLogin', 'login', { provider: 'google', options: {} });
+  const t = r && r.result && r.result.idToken;
+  if (!t) throw { code: 'app/no-token' };
+  await signInWithCredential(auth, GoogleAuthProvider.credential(t));
+}
+// Apps cannot download files from a link: write the backup to the app's cache and open the share sheet.
+async function saveInApp(name, text){
+  const path = name.replace(/[\\/:*?"<>|]/g, '-');
+  const w = await nat('Filesystem', 'writeFile', { path, data: text, directory: 'CACHE', encoding: 'utf8' });
+  await nat('Share', 'share', { title: name, url: w.uri, dialogTitle: 'حفظ النسخة الاحتياطية' });
+}
 
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -618,7 +639,7 @@ const A = {
     df.onsubmit=async e=>{ e.preventDefault(); const n=$('#an').value.trim(); if(!n) return; pendingName=n;
       try{ const c=await signInAnonymously(auth); await updateProfile(c.user,{displayName:n}); dlg.close(); }
       catch(e2){ console.error(e2); showErr(e2.code==='auth/operation-not-allowed'?'الدخول بدون حساب غير مفعّل بعد. اطلب من صاحب الشجرة تفعيله، أو ادخل بحساب Google.':'تعذّر الدخول، حاول مرة أخرى'); } }; },
-  google(){ signInWithPopup(auth,new GoogleAuthProvider()).catch(err); },
+  google(){ if(IN_APP){ googleInApp().catch(e=>{ console.error(e); if(e&&(e.code==='app/google-not-ready')) flash('الدخول بحساب Google غير مفعّل في التطبيق بعد'); else if(!/cancel/i.test(String(e&&(e.message||e.code)||''))) flash('تعذّر الدخول بحساب Google'); }); return; } signInWithPopup(auth,new GoogleAuthProvider()).catch(err); },
   emailLogin(){ open(`<h3>الدخول بالبريد الإلكتروني</h3><label>الاسم (للحساب الجديد فقط)<input id="en"></label><label>البريد الإلكتروني<input id="em" type="email" dir="ltr" required></label><label>كلمة المرور (6 أحرف على الأقل)<input id="pw" type="password" dir="ltr" required></label>
     <div class="row"><button class="p" type="submit">دخول</button><button type="button" id="reg">إنشاء حساب جديد</button>${cancel}</div>`,()=>{
       const em=()=>$('#em').value.trim(), pw=()=>$('#pw').value;
@@ -795,7 +816,9 @@ const A = {
       for(const [fid,f] of Object.entries(S.families)) if(f.rootId===id) put('families',fid,null); put('persons',id,null); }); cur={v:'home'}; }); },
   undo(_,el){ undo(el.dataset.id); },
   exportJ(){ const data={app:'family-tree',v:1,space:SP.name,exportedAt:new Date().toISOString(),persons:S.persons,marriages:S.marriages,families:S.families};
-    const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'})); a.download=`${SP.name}-نسخة-${new Date().toLocaleDateString('en-CA')}.json`; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000); },
+    const fname=`${SP.name}-نسخة-${new Date().toLocaleDateString('en-CA')}.json`;
+    if(IN_APP){ saveInApp(fname, JSON.stringify(data)).catch(e=>{ console.error(e); if(!/cancel/i.test(String(e&&e.message||''))) flash('تعذّر حفظ النسخة'); }); return; }
+    const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'})); a.download=fname; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000); },
   importJ(){ open(`<h3>استيراد نسخة احتياطية</h3><p class="mute" style="margin:0">تُضاف بيانات الملف إلى هذه المساحة. الأشخاص الموجودون بنفس المعرّف يُستبدلون بنسخة الملف.</p><input id="jf" type="file" accept="application/json,.json"><div class="row"><button class="p" type="submit">استيراد</button>${cancel}</div>`);
     df.onsubmit=async e=>{ e.preventDefault(); const f=$('#jf').files[0]; if(!f) return; try{ const d=JSON.parse(await f.text()); if(d.app!=='family-tree') return showErr('هذا ليس ملف نسخة من التطبيق');
       dlg.close(); const n=Object.keys(d.persons||{}).length; tx(`استيراد نسخة احتياطية (عدد الأفراد: ${n})`,put=>{ for(const c of ['persons','marriages','families']) for(const [id,v] of Object.entries(d[c]||{})) if(v&&typeof v==='object') put(c,id,v); }); }catch(e2){ showErr('تعذّر قراءة الملف'); } }; },
