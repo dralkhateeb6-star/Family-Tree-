@@ -165,6 +165,57 @@ button:disabled{opacity:.45;cursor:not-allowed}
 </style>
 </head>
 <body>
+<!-- App-only intro: splash, then the welcome screen. Shown only inside the Android app (the website is unchanged). -->
+<script>
+(function(){
+  var C=window.Capacitor; if(!(C&&C.isNativePlatform&&C.isNativePlatform())) return;
+  var t0=Date.now(), st=document.createElement('style');
+  st.textContent=
+  '.ftI{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;overflow:hidden;transition:opacity .45s ease}'+
+  '.ftI.off{opacity:0;pointer-events:none}.ftI.gone{display:none}'+
+  '#ftSplash{background:linear-gradient(#184e36,#0b261b)}#ftWelcome{background:linear-gradient(#19553a,#0e2f21)}'+
+  '.ftI .stg{position:relative;flex:none;container-type:inline-size;background-size:100% 100%;-webkit-mask-image:linear-gradient(transparent,#000 4%,#000 96%,transparent);mask-image:linear-gradient(transparent,#000 4%,#000 96%,transparent)}'+
+  '#ftSplash .stg{width:min(115vw,calc(100vh*1125/1880));aspect-ratio:1125/1880;background-image:url(img/splash.jpg)}'+
+  '#ftWelcome .stg{width:min(100vw,calc(100vh*925/1850));aspect-ratio:925/1850;background-image:url(img/welcome.jpg)}'+
+  '.ftI .ab{position:absolute;left:7.8%;width:84.3%;margin:0;box-sizing:border-box;text-align:center}'+
+  '.ftI .tx{top:67.3%;font:600 5cqw/1.35 Cairo,"IBM Plex Sans Arabic",sans-serif;color:#f4eedb;text-shadow:0 .3cqw 1.2cqw rgba(0,0,0,.35)}'+
+  '.ftI .go{top:77%;height:12.7cqw;border:0;border-radius:2.6cqw;display:flex;align-items:center;justify-content:center;gap:2.4cqw;font:700 4.6cqw Cairo,sans-serif;color:#3b2a08;cursor:pointer;'+
+     'background:linear-gradient(180deg,#f3d886,#dcb04a 55%,#c9962e);box-shadow:0 0 5cqw rgba(232,190,80,.45),inset 0 .3cqw 0 rgba(255,255,255,.45),inset 0 -.4cqw 0 rgba(120,80,10,.35)}'+
+  '.ftI .go:active{transform:scale(.98)}.ftI .go svg{width:5cqw;height:5cqw}'+
+  '.ftI .li{top:84.8%;background:none;border:0;padding:1.5cqw 0;font:500 3.9cqw Cairo,sans-serif;color:#e9e4cf;cursor:pointer}.ftI .li b{color:#e3b63b;font-weight:600}'+
+  '.ftI .bar{top:91.5%;height:3cqw;border-radius:2cqw;background:rgba(255,255,255,.10);border:.25cqw solid rgba(255,255,255,.16);overflow:hidden;transition:opacity .5s}'+
+  '.ftI .bar i{display:block;height:100%;width:0;border-radius:2cqw;background:linear-gradient(90deg,#c9962e,#f3d886);box-shadow:0 0 2cqw rgba(243,216,134,.7);transition:width 1.2s ease-out}'+
+  '.ftI .bt{top:94.3%;font:400 3.6cqw Cairo,sans-serif;color:#cfd8c9;transition:opacity .5s}'+
+  '.ftI.ld .bar,.ftI.ld .bt{opacity:0}';
+  document.head.appendChild(st);
+  var sp=document.createElement('div'); sp.id='ftSplash'; sp.className='ftI'; sp.innerHTML='<div class="stg" role="img" aria-label="شجرة العائلات"></div>';
+  var wl=document.createElement('div'); wl.id='ftWelcome'; wl.className='ftI off gone';
+  wl.innerHTML='<div class="stg"><p class="ab tx">اكتشف جذور عائلتك<br>ووثّق تاريخ أجيالك</p>'+
+    '<button type="button" class="ab go" data-go="start"><span>ابدأ الآن</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>'+
+    '<button type="button" class="ab li" data-go="login">أو <b>تسجيل الدخول</b></button>'+
+    '<div class="ab bar"><i></i></div><p class="ab bt">جاري تحميل شجرة العائلة…</p></div>';
+  document.body.appendChild(sp); document.body.appendChild(wl);
+  function hide(el){ el.classList.add('off'); setTimeout(function(){ el.classList.add('gone'); },480); }
+  wl.addEventListener('click',function(e){
+    var b=e.target.closest('[data-go]'); if(!b) return; hide(wl);
+    if(b.dataset.go==='login'){ var x=document.createElement('button'); x.type='button'; x.hidden=true; x.dataset.act='emailLogin'; document.body.appendChild(x); x.click(); x.remove(); }
+  });
+  var done=false;
+  window.ftIntro=function(showWelcome){
+    if(done) return; done=true;
+    setTimeout(function(){
+      if(showWelcome){
+        wl.classList.remove('gone'); void wl.offsetWidth; wl.classList.remove('off');
+        setTimeout(function(){ wl.querySelector('.bar i').style.width='100%'; },60);
+        setTimeout(function(){ wl.classList.add('ld'); },1500);
+      }
+      hide(sp);
+    }, Math.max(0,1600-(Date.now()-t0)));
+  };
+  // If the page never reports (for example no internet), do not keep the splash up.
+  setTimeout(function(){ window.ftIntro(false); },9000);
+})();
+</script>
 <header><i class="hl h1l"></i><i class="hl h2l"></i><div class="wrap">
 <h1 id="title">شجرة العائلات</h1>
 <span id="nav" class="row"></span>
@@ -226,6 +277,7 @@ const err = e => { console.error(e); flash(e && e.code==='permission-denied' ? '
 /* ---------- auth ---------- */
 onAuthStateChanged(auth, async u => {
   U = u; leaveSpace();
+  if (window.ftIntro) window.ftIntro(!u && !new URLSearchParams(location.search).get('join'));
   if (!u) { cur={v:'login'}; render(); return; }
   try { isAdminUser = (await getDoc(doc(fdb,'admins',u.uid))).exists(); } catch(e) { isAdminUser = false; }
   await loadMySpaces();
