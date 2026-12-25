@@ -272,6 +272,16 @@ const canEdit = () => role()==='owner' || role()==='editor';
 const roleName = r => ({owner:'المالك',editor:'محرر',viewer:'مشاهد'})[r]||'';
 function flash(t){ $('#sub').textContent=t; clearTimeout(flash.t); flash.t=setTimeout(subText,5000); }
 function subText(){ $('#sub').textContent = !U ? '' : SP ? `${SP.name} · أنت ${roleName(role())}${ALLOWED?' · عرض عائلات محددة':''}` : (U.displayName||U.email||''); }
+function authMsg(e){ const c=(e&&e.code)||'';
+  const M={'auth/operation-not-allowed':'طريقة الدخول هذه غير مفعّلة في إعدادات Firebase. اطلب من صاحب الشجرة تفعيلها.',
+    'auth/admin-restricted-operation':'الدخول بدون حساب غير مفعّل في إعدادات Firebase. اطلب من صاحب الشجرة تفعيله.',
+    'auth/invalid-email':'صيغة البريد الإلكتروني غير صحيحة.','auth/weak-password':'كلمة المرور قصيرة: 6 أحرف على الأقل.',
+    'auth/missing-password':'اكتب كلمة المرور.','auth/network-request-failed':'تعذّر الاتصال بالإنترنت، تأكد من الشبكة وحاول مرة أخرى.',
+    'auth/too-many-requests':'محاولات كثيرة متتالية، انتظر دقائق ثم حاول.','auth/email-already-in-use':'هذا البريد مسجّل مسبقاً، اكتب كلمة مروره واضغط «دخول».',
+    'auth/web-storage-unsupported':'هذا المتصفح يمنع تسجيل الدخول. افتح الرابط في Safari أو Chrome، وليس من داخل واتساب أو انستغرام.',
+    'auth/internal-error':'هذا المتصفح يمنع تسجيل الدخول غالباً. افتح الرابط في Safari أو Chrome، وليس من داخل واتساب أو انستغرام.',
+    'auth/popup-blocked':'المتصفح منع نافذة Google. افتح الرابط في Safari أو Chrome.','auth/disallowed-useragent':'Google لا يسمح بالدخول من داخل واتساب أو انستغرام. افتح الرابط في Safari أو Chrome.'};
+  return (M[c]||'تعذّر الدخول.')+(c?` (رمز الخطأ: ${c})`:''); }
 const err = e => { console.error(e); flash(e && e.code==='permission-denied' ? 'ليست لديك صلاحية لهذا الإجراء' : 'حدث خطأ، حاول مرة أخرى'); };
 
 /* ---------- auth ---------- */
@@ -282,7 +292,7 @@ onAuthStateChanged(auth, async u => {
   const p = new URLSearchParams(location.search);
   cur={v:'loading', msg: p.get('join') ? 'جاري فتح العائلات المتاحة لك…' : 'جاري تحميل عائلاتك…'}; render();
   [isAdminUser] = await Promise.all([getDoc(doc(fdb,'admins',u.uid)).then(d=>d.exists()).catch(()=>false), loadMySpaces()]);
-  if (p.get('join') && p.get('code')) { await joinSpace(p.get('join'), p.get('code'), p.get('f')); history.replaceState(null,'',location.pathname); return; }
+  if (p.get('join') && p.get('code')) { const ok=await joinSpace(p.get('join'), p.get('code'), p.get('f')); if(ok) history.replaceState(null,'',location.pathname); return; }
   if (mySpaces.length===1) openSpace(mySpaces[0].id); else { cur={v:'spaces'}; render(); }
 });
 async function loadMySpaces(){ try { const qs=await getDocs(collection(fdb,'users',U.uid,'spaces')); mySpaces=qs.docs.map(d=>({id:d.id,...d.data()})); } catch(e){ mySpaces=[]; err(e); } }
@@ -325,8 +335,10 @@ async function joinSpace(sid, code, f){
       await setDoc(doc(fdb,'users',U.uid,'spaces',sid), {name:s.data().name, role:'member', t:Date.now()});
       await loadMySpaces();
     }
-    openSpace(sid);
-  } catch(e) { flash('رابط الدعوة غير صالح أو انتهت صلاحيته'); cur={v:'spaces'}; render(); }
+    openSpace(sid); return true;
+  } catch(e) { console.error(e); cur={v:'spaces'}; render();
+    open(`<h3>تعذّر الانضمام إلى الشجرة</h3><p class="msg">${e&&e.code==='permission-denied'?'رابط الدعوة غير صالح أو أُلغي، أو أن صاحب الشجرة لم يحدّث قواعد الأمان بعد. اطلب منه رابطاً جديداً. (رمز الخطأ: permission-denied)':esc(authMsg(e))}</p><div class="row"><button type="button" class="p" id="retryJ">حاول مرة أخرى</button>${cancel}</div>`,()=>{ $('#retryJ').onclick=()=>{ dlg.close(); joinSpace(sid,code,f).then(ok=>{ if(ok) history.replaceState(null,'',location.pathname); }); }; });
+    return false; }
 }
 
 /* ---------- tree helpers ---------- */
@@ -703,13 +715,17 @@ const A = {
   anon(){ open(`<h3>الدخول باسمك</h3><p class="mute" style="margin:0">اكتب اسمك كما تحب أن يظهر لصاحب الشجرة وفي سجل التعديلات.</p><label>اسمك<input id="an" required placeholder="مثال: أحمد محمد"></label><div class="row"><button class="p" type="submit">دخول</button>${cancel}</div>`);
     df.onsubmit=async e=>{ e.preventDefault(); const n=$('#an').value.trim(); if(!n) return; pendingName=n; const sb=df.querySelector('button[type=submit]'); sb.disabled=true; sb.textContent='جاري الدخول…';
       try{ const c=await signInAnonymously(auth); dlg.close(); await updateProfile(c.user,{displayName:n}); }
-      catch(e2){ console.error(e2); sb.disabled=false; sb.textContent='دخول'; showErr(e2.code==='auth/operation-not-allowed'?'الدخول بدون حساب غير مفعّل بعد. اطلب من صاحب الشجرة تفعيله، أو ادخل بحساب Google.':'تعذّر الدخول، حاول مرة أخرى'); } }; },
-  google(){ if(IN_APP){ googleInApp().catch(e=>{ console.error(e); if(e&&(e.code==='app/google-not-ready')) flash('الدخول بحساب Google غير مفعّل في التطبيق بعد'); else if(!/cancel/i.test(String(e&&(e.message||e.code)||''))) flash('تعذّر الدخول بحساب Google'); }); return; } signInWithPopup(auth,new GoogleAuthProvider()).catch(err); },
+      catch(e2){ console.error(e2); sb.disabled=false; sb.textContent='دخول'; showErr(authMsg(e2)); } }; },
+  google(){ if(IN_APP){ googleInApp().catch(e=>{ console.error(e); if(e&&(e.code==='app/google-not-ready')) flash('الدخول بحساب Google غير مفعّل في التطبيق بعد'); else if(!/cancel/i.test(String(e&&(e.message||e.code)||''))) flash('تعذّر الدخول بحساب Google'); }); return; } signInWithPopup(auth,new GoogleAuthProvider()).catch(e=>{ if(e.code!=='auth/popup-closed-by-user'&&e.code!=='auth/cancelled-popup-request') open(`<h3>تعذّر الدخول بحساب Google</h3><p class="msg">${esc(authMsg(e))}</p><div class="row">${cancel}</div>`); }); },
   emailLogin(){ open(`<h3>الدخول بالبريد الإلكتروني</h3><label>الاسم (للحساب الجديد فقط)<input id="en"></label><label>البريد الإلكتروني<input id="em" type="email" dir="ltr" required></label><label>كلمة المرور (6 أحرف على الأقل)<input id="pw" type="password" dir="ltr" required></label>
     <div class="row"><button class="p" type="submit">دخول</button><button type="button" id="reg">إنشاء حساب جديد</button>${cancel}</div>`,()=>{
       const em=()=>$('#em').value.trim(), pw=()=>$('#pw').value;
-      df.onsubmit=e=>{ e.preventDefault(); signInWithEmailAndPassword(auth,em(),pw()).then(()=>dlg.close()).catch(()=>showErr('البريد أو كلمة المرور غير صحيحة')); };
-      $('#reg').onclick=async()=>{ try{ const c=await createUserWithEmailAndPassword(auth,em(),pw()); const n=$('#en').value.trim(); if(n) await updateProfile(c.user,{displayName:n}); dlg.close(); }catch(e){ showErr(e.code==='auth/email-already-in-use'?'هذا البريد مسجل، استخدم «دخول»':'تعذّر إنشاء الحساب: تأكد من البريد وأن كلمة المرور 6 أحرف أو أكثر'); } };
+      const reg=async()=>{ try{ pendingName=$('#en').value.trim(); const c=await createUserWithEmailAndPassword(auth,em(),pw()); if(pendingName) await updateProfile(c.user,{displayName:pendingName}); dlg.close(); }catch(e){ console.error(e); showErr(authMsg(e)); } };
+      df.onsubmit=async e=>{ e.preventDefault(); try{ await signInWithEmailAndPassword(auth,em(),pw()); dlg.close(); }
+        catch(e2){ console.error(e2); const c=e2.code||'';
+          if(['auth/invalid-credential','auth/invalid-login-credentials','auth/user-not-found','auth/wrong-password'].includes(c)) showErr('لا يوجد حساب بهذا البريد، أو كلمة المرور خاطئة. إن كانت هذه أول مرة لك، اضغط «إنشاء حساب جديد».');
+          else showErr(authMsg(e2)); } };
+      $('#reg').onclick=reg;
     }); },
   logout(){ signOut(auth); },
   copyUid(){ navigator.clipboard.writeText(U.uid).then(()=>flash('تم النسخ'),()=>{}); },

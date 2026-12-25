@@ -7,11 +7,12 @@ service cloud.firestore {
     function spacePath(s) { return /databases/$(database)/documents/spaces/$(s); }
     function sp(s) { return get(spacePath(s)).data; }
     function isOwner(s) { return signedIn() && sp(s).owner == me(); }
-    function isEditor(s) { return signedIn() && (sp(s).owner == me() || me() in sp(s).editors); }
-    function isMember(s) {
-      return signedIn() && (isEditor(s) ||
-        exists(/databases/$(database)/documents/spaces/$(s)/members/$(me())));
+    function joined(s) { return exists(/databases/$(database)/documents/spaces/$(s)/members/$(me())); }
+    function isEditor(s) {
+      return signedIn() && (sp(s).owner == me() || me() in sp(s).editors
+        || (sp(s).get('openEdit', false) == true && joined(s)));
     }
+    function isMember(s) { return signedIn() && (isEditor(s) || joined(s)); }
     function isAdmin() {
       return signedIn() && exists(/databases/$(database)/documents/admins/$(me()));
     }
@@ -61,12 +62,24 @@ service cloud.firestore {
         allow create: if signedIn() && getAfter(spacePath(s)).data.owner == me();
       }
 
+      // روابط الدعوة لعائلات محددة: يراها ويديرها المالك فقط
+      match /invites/{i} {
+        allow read, write: if isOwner(s);
+      }
+
       // الأعضاء (المشاهدون، ومنهم يختار المالك المحررين)
       match /members/{m} {
         allow read: if isOwner(s) || (signedIn() && me() == m);
+        // الانضمام برابط الدعوة العام، أو برابط عائلات محددة (يرى العضو تلك العائلات فقط)
         allow create: if signedIn() && me() == m
           && request.resource.data.role == 'viewer'
-          && request.resource.data.code == get(/databases/$(database)/documents/spaces/$(s)/private/invite).data.code;
+          && request.resource.data.code is string
+          && (request.resource.data.code == get(/databases/$(database)/documents/spaces/$(s)/private/invite).data.code
+            || (exists(/databases/$(database)/documents/spaces/$(s)/invites/$(request.resource.data.code))
+              && request.resource.data.get('fams', []) == get(/databases/$(database)/documents/spaces/$(s)/invites/$(request.resource.data.code)).data.fams));
+        // المالك يغيّر العائلات التي يراها العضو
+        allow update: if isOwner(s)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fams']);
         allow delete: if isOwner(s) || (signedIn() && me() == m);
       }
 
