@@ -352,8 +352,11 @@ const mars = id => Object.entries(S.marriages).filter(([,m])=>m.h===id||m.w===id
 function ancestors(id,acc=new Set()){ const p=P(id); if(!p) return acc; for(const a of [p.fa,p.mo]) if(a&&!acc.has(a)){acc.add(a);ancestors(a,acc);} return acc; }
 function desc(id,acc=new Set()){ for(const k of kids(id)) if(!acc.has(k)){acc.add(k);desc(k,acc);} return acc; }
 const blood = id => new Set([id,...ancestors(id),...desc(id)]);
+// العضو المقيّد بعائلات محددة يرى أيضاً ما أضافه هو بنفسه من عائلات وأفراد مستقلين
+const famOk = fid => !ALLOWED || ALLOWED.has(fid) || (S.families[fid]&&S.families[fid].by===U.uid);
 function visSet(){ if(!ALLOWED) return null; if(VIS) return VIS; const v=new Set();
-  for(const fid of ALLOWED){ const f=S.families[fid]; if(!f||!P(f.rootId)) continue; v.add(f.rootId); desc(f.rootId,v); }
+  for(const [pid,p] of Object.entries(S.persons)) if(p.ind&&p.by===U.uid) v.add(pid);
+  for(const fid of Object.keys(S.families).filter(famOk)){ const f=S.families[fid]; if(!f||!P(f.rootId)) continue; v.add(f.rootId); desc(f.rootId,v); }
   for(const x of [...v]) for(const [,m] of mars(x)){ v.add(m.h); v.add(m.w); }
   // الفروع المستقلة المرتبطة بهذه العائلات (بالزواج) تظهر كاملة
   for(const [pid,p] of Object.entries(S.persons)){ if(!p.ind) continue;
@@ -389,7 +392,7 @@ function genLines(id){
     if(rf.has(p[a])) add(rf.get(p[a]),1,a);
     for(const b of ['fa','mo']){ if(!pa[b]) continue; for(const [fid,d] of allFams(pa[b])) add(fid,d+2,a+'.'+b); } }
   const out=[];
-  for(const [fid,m] of byFam){ if(ALLOWED&&!ALLOWED.has(fid)&&!(fid.startsWith('ind:')&&canSee(fid.slice(4)))) continue; const f=rootF(fid); if(!f) continue;
+  for(const [fid,m] of byFam){ if(!famOk(fid)&&!(fid.startsWith('ind:')&&canSee(fid.slice(4)))) continue; const f=rootF(fid); if(!f) continue;
     const L=[...m.entries()].sort((x,y)=>x[1]-y[1]);
     // إذا كان نفس الجيل من جهتين مختلفتين يكفي ذكر الأقرب، ونُبقي الجهات المختلفة إن اختلف الجيل
     for(const [side,d] of L) out.push({fid,f,d,side});
@@ -427,7 +430,7 @@ async function commitOps(ops){
 async function tx(desc, fn){
   if(!canEdit()) return flash('أنت مشاهد فقط');
   const ch=[], seen=new Set(), ops=[];
-  const put=(c,id,v)=>{ const k=c+'/'+id; if(!seen.has(k)){ seen.add(k); ch.push({c,id,before:S[c][id]?JSON.parse(JSON.stringify(S[c][id])):null}); } if(v==null) delete S[c][id]; else S[c][id]=v; ops.push([c,id,v]); };
+  const put=(c,id,v)=>{ if(v!=null&&(c==='families'||c==='persons')&&!S[c][id]&&!v.by) v={...v,by:U.uid}; const k=c+'/'+id; if(!seen.has(k)){ seen.add(k); ch.push({c,id,before:S[c][id]?JSON.parse(JSON.stringify(S[c][id])):null}); } if(v==null) delete S[c][id]; else S[c][id]=v; ops.push([c,id,v]); };
   fn(put);
   const del = ops.some(([c,,v])=>v==null && c!=='log');
   const parts=[]; let curP=[], sz=0;
@@ -517,7 +520,7 @@ function famsSorted(){ const L=Object.entries(S.families), m=famSort();
   if(m==='alpha') return L.sort((a,b)=>famKey(stripAl(a[1].name)).localeCompare(famKey(stripAl(b[1].name)),'ar'));
   return L.sort((a,b)=>fOrd(a[1])-fOrd(b[1])); }
 function homeView(){
-  const fams=famsSorted().filter(([fid])=>!ALLOWED||ALLOWED.has(fid)), n=ALLOWED?visSet().size:Object.keys(S.persons).length, ed=canEdit(), man=famSort()==='manual'&&ed&&fams.length>1;
+  const fams=famsSorted().filter(([fid])=>famOk(fid)), n=ALLOWED?visSet().size:Object.keys(S.persons).length, ed=canEdit(), man=famSort()==='manual'&&ed&&fams.length>1;
   const tools = `<div class="card row">${ed?`<button type="button" data-act="importJ">استيراد نسخة</button>`:''}<button type="button" class="ghost" data-act="exportJ">تنزيل نسخة احتياطية</button></div>`;
   if(!fams.length) return `<div class="card empty"><h2>ابدأ بأكبر جد</h2><p class="mute">أنشئ عائلة واكتب اسم أكبر جد معروف، ثم أضف زوجاته وأبناءه شخصاً بعد شخص. يمكنك إضافة عائلات الأخوال والأصهار في نفس المساحة وربطها.</p>${ed?'<div class="row" style="justify-content:center"><button class="p" type="button" data-act="newFam">إنشاء عائلة</button><button class="ghost" type="button" data-act="newPerson">+ شخص مستقل</button></div>':'<p class="mute">لم يضف المحررون أي عائلة بعد.</p>'}</div>`+indHtml()+tools;
   return `<div class="row between" style="margin-bottom:14px"><h2 style="font-size:22px">العائلات <span class="mute">· عدد الأفراد: ${n}</span></h2>${ed?'<span class="row"><button class="p" type="button" data-act="newFam">عائلة جديدة</button><button class="ghost" type="button" data-act="newPerson">+ شخص مستقل</button></span>':''}</div>`+
