@@ -230,11 +230,12 @@ import { firebaseConfig, APP_NAME, MAX_EDITORS, BUY_URL } from './config.js';
 import * as CFG from './config.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile, signOut, signInAnonymously, signInWithCredential } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
-import { getFirestore, doc, collection, getDoc, getDocs, setDoc, deleteDoc, updateDoc, onSnapshot, writeBatch, query, where, orderBy, limit, arrayUnion, arrayRemove } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, collection, getDoc, getDocs, setDoc, deleteDoc, updateDoc, onSnapshot, writeBatch, query, where, orderBy, limit, arrayUnion, arrayRemove } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
-const fdb = getFirestore(app);
+// نسخة محلية من البيانات على الجهاز: تفتح الشجرة فوراً في المرات التالية ثم تتحدّث من الإنترنت
+let fdb; try { fdb = initializeFirestore(app, {localCache: persistentLocalCache({tabManager: persistentMultipleTabManager()})}); } catch(e) { fdb = getFirestore(app); }
 
 /* ---------- Android app (Capacitor) only; the website is unchanged ---------- */
 const IN_APP = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
@@ -299,16 +300,20 @@ async function loadMySpaces(){ try { const qs=await getDocs(collection(fdb,'user
 
 /* ---------- spaces ---------- */
 function leaveSpace(){ unsubs.forEach(f=>f()); unsubs=[]; SP=null; S={persons:{},marriages:{},families:{},log:{}}; members=[]; invite=null; ALLOWED=null; invites=[]; }
-async function openSpace(id){
-  leaveSpace(); hist=[]; cur={v:'home'}; flash('جاري فتح الشجرة…');
-  try { const s=await getDoc(doc(fdb,'spaces',id)); if(!s.exists()) throw {code:'not-found'}; SP={id,...s.data()}; }
+async function openSpace(id, pre){
+  leaveSpace(); hist=[]; cur={v:'loading', msg:'جاري فتح الشجرة…'}; render();
+  // نطلب المساحة وبيانات العضوية معاً بدل واحداً بعد الآخر
+  const mdP = getDoc(doc(fdb,'spaces',id,'members',U.uid)).catch(()=>null);
+  try { const s=pre||await getDoc(doc(fdb,'spaces',id)); if(!s.exists()) throw {code:'not-found'}; SP={id,...s.data()}; }
   catch(e){ flash('لم تعد عضواً في هذه المساحة أو حُذفت'); try{ await deleteDoc(doc(fdb,'users',U.uid,'spaces',id)); }catch(_){} await loadMySpaces(); cur={v:'spaces'}; render(); return; }
   ALLOWED=null;
-  if (SP.owner!==U.uid) { try { const md=await getDoc(doc(fdb,'spaces',id,'members',U.uid)); const fa=md.exists()&&md.data().fams; if(Array.isArray(fa)&&fa.length) ALLOWED=new Set(fa); } catch(_){} }
+  if (SP.owner!==U.uid) { const md=await mdP; const fa=md&&md.exists()&&md.data().fams; if(Array.isArray(fa)&&fa.length) ALLOWED=new Set(fa); }
   subText();
   if (SP.owner!==U.uid) unsubs.push(onSnapshot(doc(fdb,'spaces',id,'members',U.uid), d=>{ const fa=d.exists()&&d.data().fams; ALLOWED=(Array.isArray(fa)&&fa.length)?new Set(fa):null; render(); }, ()=>{}));
   unsubs.push(onSnapshot(doc(fdb,'spaces',id), s=>{ if(!s.exists()){ leaveSpace(); cur={v:'spaces'}; loadMySpaces().then(render); return; } SP={id,...s.data()}; subText(); render(); }, err));
-  for (const c of ['persons','marriages','families']) unsubs.push(onSnapshot(collection(fdb,'spaces',id,c), qs=>{ const o={}; qs.forEach(d=>o[d.id]=d.data()); S[c]=o; if(!$('#dlg').open) render(); }, err));
+  // تبقى رسالة «جاري فتح الشجرة» حتى تصل العائلات والأفراد، بدل عرض شجرة فارغة
+  const got=new Set();
+  for (const c of ['persons','marriages','families']) unsubs.push(onSnapshot(collection(fdb,'spaces',id,c), qs=>{ const o={}; qs.forEach(d=>o[d.id]=d.data()); S[c]=o; got.add(c); if(cur.v==='loading'&&got.has('persons')&&got.has('families')) cur={v:'home'}; if(!$('#dlg').open) render(); }, e=>{ if(cur.v==='loading'){ cur={v:'home'}; } err(e); }));
   unsubs.push(onSnapshot(query(collection(fdb,'spaces',id,'log'),orderBy('t','desc'),limit(150)), qs=>{ const o={}; qs.forEach(d=>o[d.id]=d.data()); S.log=o; if(cur.v==='log') render(); }, err));
   if (SP.owner===U.uid) {
     unsubs.push(onSnapshot(collection(fdb,'spaces',id,'members'), qs=>{ members=qs.docs.map(d=>({id:d.id,...d.data()})); if(cur.v==='settings') render(); }, err));
@@ -329,11 +334,13 @@ async function joinSpace(sid, code, f){
   try {
     const mine = mySpaces.find(s=>s.id===sid);
     if (!mine) {
-      let isOwn=false; try{ const s=await getDoc(doc(fdb,'spaces',sid)); isOwn=s.exists(); }catch(_){}
-      if (!isOwn) await setDoc(doc(fdb,'spaces',sid,'members',U.uid), {role:'viewer', code, name:U.displayName||pendingName||'', email:U.email||'', t:Date.now(), ...(f?{fams:f.split(',').filter(Boolean)}:{})});
+      // صاحب الشجرة يجدها في «مساحاتي» أصلاً، فلا داعي لطلب إضافي هنا (يسرّع الانضمام)
+      await setDoc(doc(fdb,'spaces',sid,'members',U.uid), {role:'viewer', code, name:U.displayName||pendingName||'', email:U.email||'', t:Date.now(), ...(f?{fams:f.split(',').filter(Boolean)}:{})});
       const s = await getDoc(doc(fdb,'spaces',sid));
-      await setDoc(doc(fdb,'users',U.uid,'spaces',sid), {name:s.data().name, role:'member', t:Date.now()});
-      await loadMySpaces();
+      const ent = {name:s.data().name, role:'member', t:Date.now()};
+      setDoc(doc(fdb,'users',U.uid,'spaces',sid), ent).catch(e=>console.error(e));
+      mySpaces = mySpaces.filter(x=>x.id!==sid).concat([{id:sid,...ent}]);
+      openSpace(sid, s); return true;
     }
     openSpace(sid); return true;
   } catch(e) { console.error(e); cur={v:'spaces'}; render();
