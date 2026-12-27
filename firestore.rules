@@ -7,12 +7,15 @@ service cloud.firestore {
     function spacePath(s) { return /databases/$(database)/documents/spaces/$(s); }
     function sp(s) { return get(spacePath(s)).data; }
     function isOwner(s) { return signedIn() && sp(s).owner == me(); }
-    function joined(s) { return exists(/databases/$(database)/documents/spaces/$(s)/members/$(me())); }
     function isEditor(s) {
       return signedIn() && (sp(s).owner == me() || me() in sp(s).editors
-        || (sp(s).get('openEdit', false) == true && joined(s)));
+        || (sp(s).get('openEdit', false) == true
+            && exists(/databases/$(database)/documents/spaces/$(s)/members/$(me()))));
     }
-    function isMember(s) { return signedIn() && (isEditor(s) || joined(s)); }
+    function isMember(s) {
+      return signedIn() && (isEditor(s) ||
+        exists(/databases/$(database)/documents/spaces/$(s)/members/$(me())));
+    }
     function isAdmin() {
       return signedIn() && exists(/databases/$(database)/documents/admins/$(me()));
     }
@@ -53,7 +56,8 @@ service cloud.firestore {
       allow update: if isOwner(s)
         && request.resource.data.owner == resource.data.owner
         && request.resource.data.license == resource.data.license
-        && request.resource.data.editors.size() <= 5;
+        && (request.resource.data.editors.size() <= 5 || isAdmin())
+        && (request.resource.data.get('openEdit', false) == resource.data.get('openEdit', false) || isAdmin());
       allow delete: if isOwner(s);
 
       // كود الدعوة: يراه المالك فقط
@@ -62,101 +66,120 @@ service cloud.firestore {
         allow create: if signedIn() && getAfter(spacePath(s)).data.owner == me();
       }
 
-      // روابط الدعوة لعائلات محددة: يراها ويديرها المالك فقط
-      match /invites/{i} {
-        allow read, write: if isOwner(s);
-      }
-
       // الأعضاء (المشاهدون، ومنهم يختار المالك المحررين)
       match /members/{m} {
         allow read: if isOwner(s) || (signedIn() && me() == m);
-        // الانضمام برابط الدعوة العام، أو برابط عائلات محددة (يرى العضو تلك العائلات فقط)
         allow create: if signedIn() && me() == m
-          && !exists(/databases/$(database)/documents/spaces/$(s)/blocked/$(me()))
           && request.resource.data.role == 'viewer'
-          && request.resource.data.code is string
-          && (request.resource.data.code == get(/databases/$(database)/documents/spaces/$(s)/private/invite).data.code
-            || (exists(/databases/$(database)/documents/spaces/$(s)/invites/$(request.resource.data.code))
-              && request.resource.data.get('fams', []) == get(/databases/$(database)/documents/spaces/$(s)/invites/$(request.resource.data.code)).data.fams));
-        // المالك يغيّر العائلات التي يراها العضو
-        allow update: if isOwner(s)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fams']);
+          && !exists(/databases/$(database)/documents/spaces/$(s)/blocked/$(me()))
+          && (
+            (exists(/databases/$(database)/documents/spaces/$(s)/invites/$(request.resource.data.code))
+              && request.resource.data.fams == get(/databases/$(database)/documents/spaces/$(s)/invites/$(request.resource.data.code)).data.fams)
+            || (!('fams' in request.resource.data)
+              && request.resource.data.code == get(/databases/$(database)/documents/spaces/$(s)/private/invite).data.code)
+          );
+        allow update: if isOwner(s);
         allow delete: if isOwner(s) || (signedIn() && me() == m);
       }
 
-      // الممنوعون من الانضمام: يديرهم المالك
-      match /blocked/{u} {
-        allow read: if isOwner(s) || (signedIn() && me() == u);
-        allow write: if isOwner(s);
+      // روابط دعوة لعائلات محددة: للمالك فقط
+      match /invites/{c} {
+        allow read, write: if isOwner(s);
       }
 
-      // دليل الأعضاء (الاسم والربط بشخص في الشجرة)
-      match /dir/{u} {
+      // الممنوعون من الانضمام: للمالك فقط
+      match /blocked/{b} {
+        allow read, write: if isOwner(s);
+      }
+
+      // الرسائل العامة من المالك لكل الأعضاء
+      match /news/{x} {
         allow read: if isMember(s);
-        // علامة «موثّق» لا يضعها إلا صاحب حساب حقيقي (بريد أو Google) لنفسه
-        allow create, update: if isMember(s) && (me() == u || isOwner(s))
-          && (request.resource.data.get('ver', false) != true
-            || (resource != null && resource.data.get('ver', false) == true)
-            || (me() == u && request.auth.token.firebase.sign_in_provider != 'anonymous'));
-        allow delete: if isOwner(s) || (signedIn() && me() == u);
+        allow create, delete: if isOwner(s);
       }
 
-      // محادثة كل عضو مع صاحب الشجرة (رقمها = معرّف العضو)
-      match /threads/{t} {
-        allow read, write: if isOwner(s) || (signedIn() && me() == t && isMember(s));
+      // محادثة خاصة بين المالك وكل عضو
+      match /threads/{m} {
+        allow read, write: if isOwner(s) || (signedIn() && me() == m && isMember(s));
         match /msgs/{x} {
-          allow read: if isOwner(s) || (signedIn() && me() == t && isMember(s));
-          allow create: if (isOwner(s) || (signedIn() && me() == t && isMember(s)))
-            && request.resource.data.by == me();
+          allow read: if isOwner(s) || (signedIn() && me() == m && isMember(s));
+          allow create: if (isOwner(s) || (signedIn() && me() == m && isMember(s)))
+            && request.resource.data.by == me()
+            && request.resource.data.text is string
+            && request.resource.data.text.size() <= 3000;
           allow delete: if isOwner(s);
         }
       }
 
-      // الرسائل الخاصة بين عضوين
+      // دليل أسماء الأعضاء (ليراسل بعضهم بعضاً)
+      // علامة «موثّق» يضعها العضو لنفسه فقط، ومن حساب حقيقي (بريد أو Google)
+      match /dir/{u} {
+        allow read: if isMember(s);
+        allow write: if ((signedIn() && me() == u && isMember(s)) || isOwner(s))
+          && (request.resource == null || request.resource.data.get('ver', false) == false
+              || (resource != null && resource.data.get('ver', false) == true)
+              || (me() == u && request.auth.token.firebase.sign_in_provider != 'anonymous'));
+      }
+
+      // رسائل خاصة بين عضوين
       match /dms/{d} {
         allow read: if isMember(s) && me() in resource.data.p;
-        allow create, update: if isMember(s) && me() in request.resource.data.p
-          && request.resource.data.p.size() == 2;
+        allow create: if isMember(s) && me() in request.resource.data.p && request.resource.data.p.size() == 2;
+        allow update: if isMember(s) && me() in resource.data.p && request.resource.data.p == resource.data.p;
         match /msgs/{x} {
-          allow read: if isMember(s)
-            && me() in get(/databases/$(database)/documents/spaces/$(s)/dms/$(d)).data.p;
+          allow read: if isMember(s) && me() in get(/databases/$(database)/documents/spaces/$(s)/dms/$(d)).data.p;
           allow create: if isMember(s) && request.resource.data.by == me()
+            && request.resource.data.text is string && request.resource.data.text.size() <= 3000
             && me() in getAfter(/databases/$(database)/documents/spaces/$(s)/dms/$(d)).data.p;
         }
       }
 
-      // المجلس: المنشورات والمناسبات والتعليقات
-      match /posts/{p} {
+      // مجلس العائلة: منشورات ومناسبات وإعجابات وتعليقات
+      match /posts/{x} {
         allow read: if isMember(s);
-        allow create: if isMember(s) && request.resource.data.by == me();
-        allow update: if isMember(s) && (resource.data.by == me() || isOwner(s)
+        allow create: if isMember(s) && request.resource.data.by == me()
+          && request.resource.data.text is string && request.resource.data.text.size() <= 5000
+          && (!('photo' in request.resource.data) || request.resource.data.photo.size() < 700000);
+        allow update: if isMember(s) && (resource.data.by == me()
           || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes', 'going', 'cc']));
         allow delete: if isOwner(s) || (isMember(s) && resource.data.by == me());
         match /cmts/{c} {
           allow read: if isMember(s);
-          allow create: if isMember(s) && request.resource.data.by == me();
-          allow delete: if isOwner(s) || (isMember(s) && resource.data.by == me());
+          allow create: if isMember(s) && request.resource.data.by == me()
+            && request.resource.data.text is string && request.resource.data.text.size() <= 2000;
+          allow delete: if isOwner(s) || (signedIn() && resource.data.by == me());
         }
       }
 
-      // رسائل عامة من صاحب الشجرة لكل الأعضاء
-      match /news/{n} {
-        allow read: if isMember(s);
-        allow write: if isOwner(s);
+      // العضو المرتبط باسمه في الشجرة يعدّل ملفه (الصورة والنبذة والكنية) فقط
+      match /persons/{pid} {
+        allow update: if isMember(s)
+          && get(/databases/$(database)/documents/spaces/$(s)/dir/$(me())).data.get('pid', '') == pid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nick', 'birth', 'job', 'notes', 'photo'])
+          && sizeOk();
       }
 
       // بيانات الشجرة
       match /{col}/{id} {
         allow read: if col in ['persons', 'marriages', 'families', 'log'] && isMember(s);
-        allow write: if col in ['persons', 'marriages', 'families', 'log'] && isEditor(s) && sizeOk();
+        allow create, update: if col in ['persons', 'marriages', 'families', 'log'] && isEditor(s) && sizeOk();
+        // حذف العائلات للمالك، وللمحرر فقط إن كان هو من أنشأها أو حذف جدّها معها
+        // (مثلاً عند حذف شخص هو جد عائلة، أو التراجع عن إنشاء عائلة). والسجل لا يُحذف
+        allow delete: if (col in ['persons', 'marriages'] && isEditor(s))
+          || (col == 'families' && (isOwner(s) || (isEditor(s)
+              && (resource.data.get('by', '') == me()
+                || !existsAfter(/databases/$(database)/documents/spaces/$(s)/persons/$(resource.data.rootId))))));
       }
     }
 
-    // آراء المستخدمين في التطبيق: لكل مستخدم رأي واحد
+    // آراء المستخدمين في التطبيق (رأي واحد لكل مستخدم)
     match /reviews/{u} {
       allow read: if signedIn();
-      allow create, update: if signedIn() && me() == u;
-      allow delete: if signedIn() && (me() == u || isAdmin());
+      allow create, update: if signedIn() && me() == u
+        && request.resource.data.stars is int
+        && request.resource.data.stars >= 1 && request.resource.data.stars <= 5
+        && request.resource.data.text is string && request.resource.data.text.size() <= 1500;
+      allow delete: if (signedIn() && me() == u) || isAdmin();
     }
 
     // فهرس «مساحاتي» لكل مستخدم
