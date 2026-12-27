@@ -72,6 +72,7 @@ service cloud.firestore {
         allow read: if isOwner(s) || (signedIn() && me() == m);
         // الانضمام برابط الدعوة العام، أو برابط عائلات محددة (يرى العضو تلك العائلات فقط)
         allow create: if signedIn() && me() == m
+          && !exists(/databases/$(database)/documents/spaces/$(s)/blocked/$(me()))
           && request.resource.data.role == 'viewer'
           && request.resource.data.code is string
           && (request.resource.data.code == get(/databases/$(database)/documents/spaces/$(s)/private/invite).data.code
@@ -83,11 +84,75 @@ service cloud.firestore {
         allow delete: if isOwner(s) || (signedIn() && me() == m);
       }
 
+      // الممنوعون من الانضمام: يديرهم المالك
+      match /blocked/{u} {
+        allow read: if isOwner(s) || (signedIn() && me() == u);
+        allow write: if isOwner(s);
+      }
+
+      // دليل الأعضاء (الاسم والربط بشخص في الشجرة)
+      match /dir/{u} {
+        allow read: if isMember(s);
+        allow create, update: if isMember(s) && (me() == u || isOwner(s));
+        allow delete: if isOwner(s) || (signedIn() && me() == u);
+      }
+
+      // محادثة كل عضو مع صاحب الشجرة (رقمها = معرّف العضو)
+      match /threads/{t} {
+        allow read, write: if isOwner(s) || (signedIn() && me() == t && isMember(s));
+        match /msgs/{x} {
+          allow read: if isOwner(s) || (signedIn() && me() == t && isMember(s));
+          allow create: if (isOwner(s) || (signedIn() && me() == t && isMember(s)))
+            && request.resource.data.by == me();
+          allow delete: if isOwner(s);
+        }
+      }
+
+      // الرسائل الخاصة بين عضوين
+      match /dms/{d} {
+        allow read: if isMember(s) && me() in resource.data.p;
+        allow create, update: if isMember(s) && me() in request.resource.data.p
+          && request.resource.data.p.size() == 2;
+        match /msgs/{x} {
+          allow read: if isMember(s)
+            && me() in get(/databases/$(database)/documents/spaces/$(s)/dms/$(d)).data.p;
+          allow create: if isMember(s) && request.resource.data.by == me()
+            && me() in getAfter(/databases/$(database)/documents/spaces/$(s)/dms/$(d)).data.p;
+        }
+      }
+
+      // المجلس: المنشورات والمناسبات والتعليقات
+      match /posts/{p} {
+        allow read: if isMember(s);
+        allow create: if isMember(s) && request.resource.data.by == me();
+        allow update: if isMember(s) && (resource.data.by == me() || isOwner(s)
+          || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes', 'going', 'cc']));
+        allow delete: if isOwner(s) || (isMember(s) && resource.data.by == me());
+        match /cmts/{c} {
+          allow read: if isMember(s);
+          allow create: if isMember(s) && request.resource.data.by == me();
+          allow delete: if isOwner(s) || (isMember(s) && resource.data.by == me());
+        }
+      }
+
+      // رسائل عامة من صاحب الشجرة لكل الأعضاء
+      match /news/{n} {
+        allow read: if isMember(s);
+        allow write: if isOwner(s);
+      }
+
       // بيانات الشجرة
       match /{col}/{id} {
         allow read: if col in ['persons', 'marriages', 'families', 'log'] && isMember(s);
         allow write: if col in ['persons', 'marriages', 'families', 'log'] && isEditor(s) && sizeOk();
       }
+    }
+
+    // آراء المستخدمين في التطبيق: لكل مستخدم رأي واحد
+    match /reviews/{u} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && me() == u;
+      allow delete: if signedIn() && (me() == u || isAdmin());
     }
 
     // فهرس «مساحاتي» لكل مستخدم
