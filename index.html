@@ -279,8 +279,10 @@ const mars = id => Object.entries(S.marriages).filter(([,m])=>m.h===id||m.w===id
 function ancestors(id,acc=new Set()){ const p=P(id); if(!p) return acc; for(const a of [p.fa,p.mo]) if(a&&!acc.has(a)){acc.add(a);ancestors(a,acc);} return acc; }
 function desc(id,acc=new Set()){ for(const k of kids(id)) if(!acc.has(k)){acc.add(k);desc(k,acc);} return acc; }
 const blood = id => new Set([id,...ancestors(id),...desc(id)]);
+const famAllowed = (fid,f) => !ALLOWED || ALLOWED.has(fid) || !!(f && U && f.by===U.uid);
 function visSet(){ if(!ALLOWED) return null; if(VIS) return VIS; const v=new Set();
-  for(const fid of ALLOWED){ const f=S.families[fid]; if(!f||!P(f.rootId)) continue; v.add(f.rootId); desc(f.rootId,v); }
+  for(const [fid,f] of Object.entries(S.families)){ if(!famAllowed(fid,f)||!P(f.rootId)) continue; v.add(f.rootId); desc(f.rootId,v); }
+  for(const [pid,p] of Object.entries(S.persons)) if(p.ind && U && p.by===U.uid){ v.add(pid); desc(pid,v); }
   for(const x of [...v]) for(const [,m] of mars(x)){ v.add(m.h); v.add(m.w); }
   // الفروع المستقلة المرتبطة بهذه العائلات (بالزواج) تظهر كاملة
   for(const [pid,p] of Object.entries(S.persons)){ if(!p.ind) continue;
@@ -316,7 +318,7 @@ function genLines(id){
     if(rf.has(p[a])) add(rf.get(p[a]),1,a);
     for(const b of ['fa','mo']){ if(!pa[b]) continue; for(const [fid,d] of allFams(pa[b])) add(fid,d+2,a+'.'+b); } }
   const out=[];
-  for(const [fid,m] of byFam){ if(ALLOWED&&!ALLOWED.has(fid)&&!(fid.startsWith('ind:')&&canSee(fid.slice(4)))) continue; const f=rootF(fid); if(!f) continue;
+  for(const [fid,m] of byFam){ if(ALLOWED&&!famAllowed(fid,S.families[fid])&&!(fid.startsWith('ind:')&&canSee(fid.slice(4)))) continue; const f=rootF(fid); if(!f) continue;
     const L=[...m.entries()].sort((x,y)=>x[1]-y[1]);
     // إذا كان نفس الجيل من جهتين مختلفتين يكفي ذكر الأقرب، ونُبقي الجهات المختلفة إن اختلف الجيل
     for(const [side,d] of L) out.push({fid,f,d,side});
@@ -440,7 +442,7 @@ function famsSorted(){ const L=Object.entries(S.families), m=famSort();
   if(m==='alpha') return L.sort((a,b)=>famKey(stripAl(a[1].name)).localeCompare(famKey(stripAl(b[1].name)),'ar'));
   return L.sort((a,b)=>fOrd(a[1])-fOrd(b[1])); }
 function homeView(){
-  const fams=famsSorted().filter(([fid])=>!ALLOWED||ALLOWED.has(fid)), n=ALLOWED?visSet().size:Object.keys(S.persons).length, ed=canEdit(), man=famSort()==='manual'&&ed&&fams.length>1;
+  const fams=famsSorted().filter(([fid,f])=>famAllowed(fid,f)), n=ALLOWED?visSet().size:Object.keys(S.persons).length, ed=canEdit(), man=famSort()==='manual'&&ed&&fams.length>1;
   const tools = `<div class="card row">${ed?`<button type="button" data-act="importJ">استيراد نسخة</button>`:''}<button type="button" class="ghost" data-act="exportJ">تنزيل نسخة احتياطية</button></div>`;
   if(!fams.length) return `<div class="card empty"><h2>ابدأ بأكبر جد</h2><p class="mute">أنشئ عائلة واكتب اسم أكبر جد معروف، ثم أضف زوجاته وأبناءه شخصاً بعد شخص. يمكنك إضافة عائلات الأخوال والأصهار في نفس المساحة وربطها.</p>${ed?'<div class="row" style="justify-content:center"><button class="p" type="button" data-act="newFam">إنشاء عائلة</button><button class="ghost" type="button" data-act="newPerson">+ شخص مستقل</button></div>':'<p class="mute">لم يضف المحررون أي عائلة بعد.</p>'}</div>`+indHtml()+tools;
   return `<div class="row between" style="margin-bottom:14px"><h2 style="font-size:22px">العائلات <span class="mute">· عدد الأفراد: ${n}</span></h2>${ed?'<span class="row"><button class="p" type="button" data-act="newFam">عائلة جديدة</button><button class="ghost" type="button" data-act="newPerson">+ شخص مستقل</button></span>':''}</div>`+
@@ -661,7 +663,7 @@ const A = {
     df.onsubmit=e=>{ e.preventDefault(); const fn=$('#fn').value.trim(), sn=$('#sn').value.trim(); if(!fn) return;
       if(f){ dlg.close(); const n={...f,name:fn,sn}; delete n.sfx; tx(`تعديل إعدادات عائلة ${fn}`,put=>put('families',id,n)); return; }
       const rn=$('#rn').value.trim(); if(!rn) return; dlg.close(); const pid=rid();
-      tx(`إنشاء عائلة ${fn} بالجد ${rn}`,put=>{ put('persons',pid,{name:rn,g:'m',t:Date.now()}); put('families',rid(),{name:fn,sn,rootId:pid,t:Date.now()}); }); go(pid); }; },
+      tx(`إنشاء عائلة ${fn} بالجد ${rn}`,put=>{ put('persons',pid,{name:rn,g:'m',t:Date.now()}); put('families',rid(),{name:fn,sn,rootId:pid,t:Date.now(),by:U.uid}); }); go(pid); }; },
   delFam(_,el){ if(role()!=='owner') return flash('حذف العائلة متاح لمالك المساحة فقط'); const id=el.dataset.id,f=S.families[id],d=desc(f.rootId);
     open(`<h3>حذف عائلة ${esc(f.name)}</h3><p class="mute" style="margin:0">اختر طريقة الحذف. أي حذف يمكن استعادته لاحقاً من «المحذوفات».</p>
     <button type="button" id="d1">حذف اسم العائلة فقط (يبقى الأفراد)</button><button type="button" class="red" id="d2">حذف الجد وكل ذريته (العدد: ${d.size+1})</button>${cancel}`,()=>{
@@ -702,7 +704,7 @@ const A = {
     <label>اللقب المرجعي للأجيال (اختياري)<input id="lb" placeholder="مثال: ككراب"></label><p class="mute" style="margin:0">يظهر لذريته: «الجيل الأول من ككراب · جهة الأب». إن تركته فارغاً يُؤخذ آخر كلمة من الاسم.</p>
     <div class="row"><button class="p" type="submit">إنشاء</button>${cancel}</div>`);
     df.onsubmit=e=>{ e.preventDefault(); const n=$('#nm').value.trim(), g=$('#gd').value, lb=$('#lb').value.trim(); if(!n) return; dlg.close(); const pid=rid();
-      tx(`إنشاء شخص مستقل: ${n}`,put=>put('persons',pid,{name:n,g,ind:true,...(lb?{lbl:lb}:{}),t:Date.now()})); go(pid); }; },
+      tx(`إنشاء شخص مستقل: ${n}`,put=>put('persons',pid,{name:n,g,ind:true,...(lb?{lbl:lb}:{}),t:Date.now(),by:U.uid})); go(pid); }; },
   toFam(id){ const p=P(id), lb=indLbl(p);
     open(`<h3>تحويل ${esc(p.name)} إلى عائلة</h3><p class="mute" style="margin:0">يصبح ${esc(p.name)} الجد الأكبر لعائلة جديدة، وتظهر في قائمة العائلات. يبقى كل أبنائه وروابطه كما هي.</p>
       <label>اسم العائلة (كما يظهر في قائمة العائلات)<input id="fn" required value="${esc('آل '+lb)}"></label>
