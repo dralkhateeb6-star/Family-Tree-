@@ -93,7 +93,11 @@ service cloud.firestore {
       // دليل الأعضاء (الاسم والربط بشخص في الشجرة)
       match /dir/{u} {
         allow read: if isMember(s);
-        allow create, update: if isMember(s) && (me() == u || isOwner(s));
+        // علامة «موثّق» لا يضعها إلا صاحب حساب حقيقي (بريد أو Google) لنفسه
+        allow create, update: if isMember(s) && (me() == u || isOwner(s))
+          && (request.resource.data.get('ver', false) != true
+            || (resource != null && resource.data.get('ver', false) == true)
+            || (me() == u && request.auth.token.firebase.sign_in_provider != 'anonymous'));
         allow delete: if isOwner(s) || (signedIn() && me() == u);
       }
 
